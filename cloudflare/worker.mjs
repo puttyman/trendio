@@ -1,8 +1,6 @@
 import "./.build/wasm_exec.js";
 import trendioWasm from "./.build/trendio.wasm";
 
-const keyPattern = /^[A-Za-z0-9_-]{32,128}$/;
-const encoder = new TextEncoder();
 const maxFormBytes = 8192;
 
 function startGo() {
@@ -35,55 +33,24 @@ async function readForm(request) {
   }
 }
 
-function accessPath(url, key) {
-  const [, route, supplied] = url.pathname.split("/", 3);
-  if (route !== "access" || supplied?.length !== key.length || !keyPattern.test(supplied)) return null;
-  if (!crypto.subtle.timingSafeEqual(encoder.encode(supplied), encoder.encode(key))) return null;
-  const prefix = "/access/" + supplied;
-  url.pathname = url.pathname.slice(prefix.length) || "/";
-  return prefix;
-}
-
-function addonResponse(status, body = "") {
-  return new Response(body, {
-    status,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-    },
-  });
-}
-
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    let mount = "";
-    if (env.TRENDIO_ACCESS_KEY !== undefined) {
-      if (!keyPattern.test(env.TRENDIO_ACCESS_KEY)) {
-        return addonResponse(503, "Trendio access key is not configured correctly.");
-      }
-      mount = accessPath(url, env.TRENDIO_ACCESS_KEY);
-      if (mount === null) return addonResponse(404, "Not found");
-    }
-
     const body = await readForm(request);
-    if (body === null) return addonResponse(413, "Configuration form is too large.");
+    if (body === null) return new Response("Configuration form is too large.", { status: 413 });
 
     const requestHeaders = Object.fromEntries([...request.headers].map(([name, value]) => [name, [value]]));
     return await new Promise((resolve) => {
-      startGo()(request.method, url.href, JSON.stringify(requestHeaders), body, mount, (status, headerJSON, text) => {
-        const headers = new Headers();
-        for (const [name, values] of Object.entries(JSON.parse(headerJSON))) {
-          for (const value of values) headers.append(name, value);
-        }
-        if (mount) {
-          headers.set("Cache-Control", "private, no-store");
-          headers.set("Referrer-Policy", "no-referrer");
-        }
-        const noBody = request.method === "HEAD" || status === 204 || status === 205 || status === 304;
-        resolve(new Response(noBody ? null : text, { status, headers }));
-      });
+      startGo()(
+        request.method, request.url, JSON.stringify(requestHeaders), body, env.TRENDIO_ACCESS_KEY ?? null,
+        (status, headerJSON, text) => {
+          const headers = new Headers();
+          for (const [name, values] of Object.entries(JSON.parse(headerJSON))) {
+            for (const value of values) headers.append(name, value);
+          }
+          const noBody = request.method === "HEAD" || status === 204 || status === 205 || status === 304;
+          resolve(new Response(noBody ? null : text, { status, headers }));
+        },
+      );
     });
   },
 };

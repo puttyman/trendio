@@ -13,18 +13,7 @@ import (
 	"strings"
 )
 
-const addonVersion = "0.3.0"
-
-type mountContextKey struct{}
-
-func mountPath(r *http.Request) string {
-	prefix, _ := r.Context().Value(mountContextKey{}).(string)
-	return prefix
-}
-
-func withMount(r *http.Request, prefix string) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), mountContextKey{}, prefix))
-}
+const addonVersion = "0.4.0"
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -230,7 +219,9 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 			results = append(results, title.meta)
 		}
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	if mountPath(r) == "" {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	}
 	writeJSON(w, http.StatusOK, map[string][]meta{"metas": results})
 }
 
@@ -253,7 +244,9 @@ func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) 
 		writeError(w, http.StatusServiceUnavailable, "Title is temporarily unavailable")
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	if mountPath(r) == "" {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
 	writeJSON(w, http.StatusOK, map[string]meta{"meta": title})
 }
 

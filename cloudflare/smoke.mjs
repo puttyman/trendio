@@ -23,12 +23,25 @@ try {
     await setTimeout(500);
   }
   assert.equal(response?.status, 204);
+  const publicSetup = await fetch(base + "/configure");
+  assert.equal(publicSetup.status, 200);
+  const setupHTML = await publicSetup.text();
+  assert.ok(setupHTML.includes('name="access-key"'));
+  assert.ok(!setupHTML.includes(key));
   assert.equal((await fetch(base + "/manifest.json")).status, 404);
   assert.equal((await fetch(base + mount + "wrong/configure")).status, 404);
 
-  response = await fetch(base + mount + "/configure", {
+  const fields = { country: "ca", type: "series", period: "0", access: "free" };
+  response = await fetch(base + "/configure", {
     method: "POST",
-    body: new URLSearchParams({ country: "ca", type: "series", period: "0", access: "free" }),
+    body: new URLSearchParams({ ...fields, "access-key": "incorrect" }),
+    redirect: "manual",
+  });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get("location"), null);
+  response = await fetch(base + "/configure", {
+    method: "POST",
+    body: new URLSearchParams({ ...fields, "access-key": key }),
     redirect: "manual",
   });
   assert.equal(response.status, 303);

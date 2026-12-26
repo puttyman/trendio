@@ -25,6 +25,8 @@ Both examples expose Trendio on port 7000 on the Docker host's loopback interfac
 
 With Compose, set `TRENDIO_PORT` to change the host port or `TRENDIO_BIND` to bind to a different host interface. For example, run `TRENDIO_PORT=7100 docker compose up -d` and update your proxy to use port 7100. Restarting the container clears the chart cache. Your installation settings are part of the URL, so the same install link still works.
 
+For a private Docker instance, set `TRENDIO_ACCESS_KEY` before running Compose. To persist the setting across shell sessions, put it in an owner-only `.env` file in the project directory. With plain Docker, pass the exported variable using `docker run -e TRENDIO_ACCESS_KEY ...`. The setup page stays visible and asks for the key before generating an install link.
+
 ### Use a prebuilt image
 
 To export the tested AMD64 image, use **Actions → CI → Run workflow** with **Export the tested AMD64 Docker image as an artifact** enabled. If the repository has artifact storage available, download and extract `trendio-linux-amd64`, then run `docker load -i trendio-linux-amd64.tar.gz`. Use the `docker run` command above with the imported `trendio:local` image.
@@ -69,9 +71,11 @@ fi
 wrangler deploy --secrets-file .dev.vars
 ```
 
-Open `https://<your-worker>.workers.dev/access/<your-key>/configure` with the key from `.dev.vars`. Copy the manifest URL this page generates into Stremio. The key stays in the URL when Stremio fetches charts, so it works with clients that fetch catalogs in the background. Treat the install link like a password. To rotate it, use `wrangler secret put TRENDIO_ACCESS_KEY` and reinstall with the new link. A browser-only Cloudflare Access login on the manifest or catalog routes would interrupt Stremio's background requests. [Stremio add-on URL settings](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/advanced.md) · [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+Open `https://<your-worker>.workers.dev/configure`. Anyone can view the setup page. To generate an install link, enter the key from `.dev.vars` under **Access key**. The server checks it and adds it to the manifest URL Stremio uses for background requests. Keep both the shared key and generated URL private.
 
-To test either setup before going live, run `wrangler dev --local` and open `http://127.0.0.1:8787/configure`. When a local key is set in `.dev.vars`, use the same `/access/<your-key>/configure` path on the local address.
+Choose a random key with 32–128 letters, digits, underscores, or hyphens. To rotate a Cloudflare key, use `wrangler secret put TRENDIO_ACCESS_KEY` and reinstall using a new link. Stremio uses the manifest URL to fetch charts, so a browser-only Cloudflare Access login on those routes would interrupt background requests. [Stremio add-on URL settings](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/advanced.md) · [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+
+To test either setup before going live, run `wrangler dev --local` and open `http://127.0.0.1:8787/configure`. If `.dev.vars` defines a local key, enter it in the form.
 
 Cloudflare applies Browser Integrity Check before requests reach any `workers.dev` site. For scripted checks, use a descriptive User-Agent. [Cloudflare workers.dev routing](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#browser-integrity-check-on-workersdev)
 

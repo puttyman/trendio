@@ -53,18 +53,29 @@ func submitPreferences(w http.ResponseWriter, r *http.Request) {
 		ProviderMode: r.PostForm.Get("service-mode"),
 		Providers:    r.PostForm["provider"],
 	}
+	access := accessFromRequest(r)
+	prefix := access.mount
+	if prefix == "" && access.key != "" {
+		if !accessKeyMatches(access.key, r.PostForm.Get("access-key")) {
+			renderPreferences(w, r, profile, "", "Enter a valid access key to generate an install link.", http.StatusUnauthorized)
+			return
+		}
+		prefix = "/access/" + access.key
+	}
 	if err := profile.normalize(); err != nil {
 		renderPreferences(w, r, profile, "", err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, mountPath(r)+profile.path()+"/configure#install", http.StatusSeeOther)
+	http.Redirect(w, r, prefix+profile.path()+"/configure#install", http.StatusSeeOther)
 }
 
 func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferences, manifest, errorMessage string, status int) {
 	data := struct {
 		Countries, Types, Periods, Genres, AccessModes, ProviderModes, Providers []formOption
 		BasePath, Manifest, Error                                                string
-	}{BasePath: mountPath(r), Manifest: manifest, Error: errorMessage}
+		RequireKey                                                               bool
+	}{BasePath: mountPath(r), Manifest: manifest, Error: errorMessage,
+		RequireKey: mountPath(r) == "" && accessFromRequest(r).key != ""}
 	for _, country := range countries {
 		data.Countries = append(data.Countries, formOption{
 			Value: country.slug, Label: country.name, Selected: slices.Contains(profile.Countries, country.slug),

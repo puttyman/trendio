@@ -13,8 +13,8 @@ import (
 func main() {
 	handler := newAddon(newJustWatch("https://apis.justwatch.com/graphql", &http.Client{}))
 	handle := js.FuncOf(func(_ js.Value, args []js.Value) any {
-		method, uri, headers, body, mount := args[0].String(), args[1].String(), args[2].String(), args[3].String(), args[4].String()
-		resolve := args[5]
+		method, uri, headers, body := args[0].String(), args[1].String(), args[2].String(), args[3].String()
+		key, resolve := args[4], args[5]
 		go func() {
 			request, err := http.NewRequest(method, uri, strings.NewReader(body))
 			if err != nil {
@@ -30,7 +30,7 @@ func main() {
 				request.Header[http.CanonicalHeaderKey(name)] = values
 			}
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, withMount(request, mount))
+			protectAddon(handler, key.String(), !key.IsNull() && !key.IsUndefined()).ServeHTTP(response, request)
 			result := response.Result()
 			encoded, err := json.Marshal(result.Header)
 			if err != nil {
