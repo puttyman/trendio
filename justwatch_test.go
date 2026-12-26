@@ -47,7 +47,10 @@ func TestBlockedJustWatchPausesWithoutRetryAfter(t *testing.T) {
 	}))
 	defer upstream.Close()
 	source := newJustWatch(upstream.URL, upstream.Client())
-	requestAddon(newTestAddon(t, source, nil), "/catalog/movie/trendio-au-movie.json")
+	_, err := source.chartPage(t.Context(), testRequest(0), "")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 403") {
+		t.Errorf("error = %v, want the status that caused the pause", err)
+	}
 	if pause := time.Until(source.resumeAt); pause < 14*time.Minute || pause > 15*time.Minute {
 		t.Errorf("paused for %v, want 15 minutes", pause)
 	}

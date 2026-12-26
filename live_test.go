@@ -11,8 +11,8 @@ import (
 // Live checks call the real sites, so they are excluded from the normal test run. Name each one
 // TestLive<Source> and add <Source> to .github/workflows/source-checks.yml.
 
-// livePause keeps the checks slow enough to be a polite client.
-const livePause = 1500 * time.Millisecond
+// livePause keeps the checks slow. JustWatch has blocked GitHub for sending 18 requests in 30 seconds.
+const livePause = 4 * time.Second
 
 // checkLiveChart fails when a chart loads but no longer carries the data Stremio needs.
 func checkLiveChart(t *testing.T, source chartSource, request chartRequest, cursor string, minimum int) chartPage {

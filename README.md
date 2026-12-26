@@ -173,9 +173,9 @@ The tests use a local mock of JustWatch to verify installation settings, catalog
 
 ### Check the live sources
 
-Normal tests never call a real site, so they can’t tell when one changes. The **Source checks** workflow does that every day, with one job per source. It uses Trendio’s own code to load charts, follow pages, open a title, and confirm that every service offered in setup has titles in each of its countries. If a source fails twice in a row, the workflow opens a GitHub issue with the details, and closes it when the check passes again.
+Normal tests never call a real site, so they can’t tell when one changes. The **Source checks** workflow does that every day, with one job per source. It uses Trendio’s own code to load charts, follow pages, open a title, and confirm that the services offered in setup have titles, covering a third of the countries each day. If a site blocks the check, it waits 16 minutes before its second try. If a source fails twice in a row, the workflow opens a GitHub issue with the details, and closes it when the check passes again.
 
-You can start it from **Actions → Source checks → Run workflow**, or run a check on your computer. It takes under a minute and makes about 25 slow, spaced requests.
+You can start it from **Actions → Source checks → Run workflow**, or run a check on your computer. It makes about 15 requests and takes about a minute. Set `TRENDIO_LIVE_ALL=1` to cover every country, such as after changing the service list.
 
 ```sh
 go test -tags live -count=1 -v -run '^TestLiveJustWatch$' .

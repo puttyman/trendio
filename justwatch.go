@@ -393,7 +393,7 @@ func (j *justWatch) query(ctx context.Context, query string, variables map[strin
 		}
 		until = j.resumeAt
 		j.mu.Unlock()
-		return &upstreamCooldown{until: until}
+		return &upstreamCooldown{until: until, status: response.StatusCode}
 	}
 
 	result := struct {

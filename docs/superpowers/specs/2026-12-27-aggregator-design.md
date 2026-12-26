@@ -66,7 +66,7 @@ The way to avoid blocks is to ask for very little. We will not rotate proxies, i
 
 - Prefer published files and official APIs.
 - Send an honest `Trendio-Stremio/<version>` User-Agent.
-- One request at a time per source, about 2 seconds apart, with a randomised start time.
+- One request at a time per source, about 4 seconds apart. Each installation starts its schedule when its charts were first used, so installations do not all run at once.
 - On 429 or 403, stop that source and honour `Retry-After`. Store the pause so a restart does not reset it.
 - Refresh only charts people use, never every country and service combination.
 

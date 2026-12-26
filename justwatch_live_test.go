@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -100,9 +101,13 @@ func TestLiveJustWatch(t *testing.T) {
 	})
 
 	// A renamed service code does not cause an error. Its charts just come back empty, so ask for every
-	// service that setup offers in each country, with one request per country.
+	// service that setup offers in each country, with one request per country. Each day covers a third of the
+	// countries to keep the number of requests down. Set TRENDIO_LIVE_ALL=1 to check all of them.
 	t.Run("every service has titles", func(t *testing.T) {
-		for _, country := range countries {
+		for index, country := range countries {
+			if os.Getenv("TRENDIO_LIVE_ALL") == "" && index%3 != time.Now().UTC().YearDay()%3 {
+				continue
+			}
 			var fields strings.Builder
 			var offered []provider
 			for _, service := range providers {

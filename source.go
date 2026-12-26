@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -29,11 +30,16 @@ type chartRequest struct {
 }
 
 type upstreamCooldown struct {
-	until time.Time
+	until  time.Time
+	status int // The reply that caused the pause, or 0 if access was already paused.
 }
 
 func (e *upstreamCooldown) Error() string {
-	return "source access paused until " + e.until.UTC().Format(time.RFC3339)
+	message := "source access paused until " + e.until.UTC().Format(time.RFC3339)
+	if e.status != 0 {
+		message += fmt.Sprintf(" after HTTP %d", e.status)
+	}
+	return message
 }
 
 type chartTitle struct {
