@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -30,7 +31,8 @@ func (c *chartCache) get(ctx context.Context, load func() ([]chartTitle, error))
 		c.refresh = make(chan struct{})
 		go c.update(load)
 	}
-	if c.refresh == nil || now.Before(c.expires) {
+	// A Worker request must stay open while a refresh uses its network context.
+	if c.refresh == nil || runtime.GOOS != "js" && now.Before(c.expires) {
 		titles, err := c.snapshot(now)
 		c.mu.Unlock()
 		return titles, err

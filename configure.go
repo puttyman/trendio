@@ -29,15 +29,15 @@ func configureAssets() http.Handler {
 func showPreferences(w http.ResponseWriter, r *http.Request, profile preferences) {
 	var manifest string
 	if r.PathValue("profile") != "" {
-		manifest = profile.path() + "/manifest.json"
+		manifest = mountPath(r) + profile.path() + "/manifest.json"
 	}
-	renderPreferences(w, profile, manifest, "", http.StatusOK)
+	renderPreferences(w, r, profile, manifest, "", http.StatusOK)
 }
 
 func submitPreferences(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
-		renderPreferences(w, defaultPreferences(), "", "The submitted settings could not be read.", http.StatusBadRequest)
+		renderPreferences(w, r, defaultPreferences(), "", "The submitted settings could not be read.", http.StatusBadRequest)
 		return
 	}
 	period, err := strconv.Atoi(r.PostForm.Get("period"))
@@ -54,17 +54,17 @@ func submitPreferences(w http.ResponseWriter, r *http.Request) {
 		Providers:    r.PostForm["provider"],
 	}
 	if err := profile.normalize(); err != nil {
-		renderPreferences(w, profile, "", err.Error(), http.StatusBadRequest)
+		renderPreferences(w, r, profile, "", err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, profile.path()+"/configure#install", http.StatusSeeOther)
+	http.Redirect(w, r, mountPath(r)+profile.path()+"/configure#install", http.StatusSeeOther)
 }
 
-func renderPreferences(w http.ResponseWriter, profile preferences, manifest, errorMessage string, status int) {
+func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferences, manifest, errorMessage string, status int) {
 	data := struct {
 		Countries, Types, Periods, Genres, AccessModes, ProviderModes, Providers []formOption
-		Manifest, Error                                                          string
-	}{Manifest: manifest, Error: errorMessage}
+		BasePath, Manifest, Error                                                string
+	}{BasePath: mountPath(r), Manifest: manifest, Error: errorMessage}
 	for _, country := range countries {
 		data.Countries = append(data.Countries, formOption{
 			Value: country.slug, Label: country.name, Selected: slices.Contains(profile.Countries, country.slug),

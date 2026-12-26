@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -12,7 +13,18 @@ import (
 	"strings"
 )
 
-const addonVersion = "0.2.0"
+const addonVersion = "0.3.0"
+
+type mountContextKey struct{}
+
+func mountPath(r *http.Request) string {
+	prefix, _ := r.Context().Value(mountContextKey{}).(string)
+	return prefix
+}
+
+func withMount(r *http.Request, prefix string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), mountContextKey{}, prefix))
+}
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -49,11 +61,11 @@ type catalog struct {
 }
 
 type addon struct {
-	source   *justWatch
+	source   chartSource
 	catalogs map[string]*catalog
 }
 
-func newAddon(source *justWatch) http.Handler {
+func newAddon(source chartSource) http.Handler {
 	service := addon{source: source, catalogs: make(map[string]*catalog)}
 	for _, media := range mediaTypes {
 		for _, country := range countries {
@@ -67,7 +79,7 @@ func newAddon(source *justWatch) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/configure", http.StatusFound)
+		http.Redirect(w, r, mountPath(r)+"/configure", http.StatusFound)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -200,10 +212,10 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 	results := make([]meta, 0, chartSize)
 	if skip < chartSize {
 		titles, err := chart.caches[profile.Period].get(r.Context(), func() ([]chartTitle, error) {
-			return a.source.chart(chart.country, chart.media, chartPeriods[profile.Period])
+			return a.source.chart(context.WithoutCancel(r.Context()), chart.country, chart.media, chartPeriods[profile.Period])
 		})
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "JustWatch chart is temporarily unavailable")
+			writeError(w, http.StatusServiceUnavailable, "Chart is temporarily unavailable")
 			return
 		}
 		matches := profile.filter(discover)
@@ -226,8 +238,7 @@ func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) 
 	id, jsonPath := strings.CutSuffix(r.PathValue("id"), ".json")
 	slug, nodeID, hasRegion := strings.Cut(strings.TrimPrefix(id, "trendy:"), ":")
 	chart := a.catalogs[catalogID(country{slug: slug}, mediaType{name: r.PathValue("type")})]
-	if !jsonPath || !hasRegion || !strings.HasPrefix(id, "trendy:") || chart == nil ||
-		!justWatchID.MatchString(nodeID) || !strings.HasPrefix(nodeID, chart.media.nodePrefix) {
+	if !jsonPath || !hasRegion || !strings.HasPrefix(id, "trendy:") || chart == nil || nodeID == "" {
 		writeError(w, http.StatusNotFound, "Unknown title")
 		return
 	}
@@ -238,8 +249,8 @@ func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) 
 		return
 	}
 	if err != nil {
-		log.Printf("Fetching JustWatch title %s: %v", id, err)
-		writeError(w, http.StatusServiceUnavailable, "JustWatch title is temporarily unavailable")
+		log.Printf("Fetching title %s: %v", id, err)
+		writeError(w, http.StatusServiceUnavailable, "Title is temporarily unavailable")
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")

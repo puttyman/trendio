@@ -89,10 +89,57 @@ query TrendyTitle($country: Country!, $id: ID!) {
 }`
 
 var (
-	imdbID       = regexp.MustCompile(`^tt[0-9]+$`)
-	justWatchID  = regexp.MustCompile(`^t[ms][0-9]+$`)
-	errTitleGone = errors.New("no JustWatch title found")
+	imdbID      = regexp.MustCompile(`^tt[0-9]+$`)
+	justWatchID = regexp.MustCompile(`^t[ms][0-9]+$`)
 )
+
+var justWatchMedia = map[string]struct{ objectType, nodePrefix string }{
+	"movie":  {"MOVIE", "tm"},
+	"series": {"SHOW", "ts"},
+}
+
+var justWatchCategories = map[string]string{
+	"daily":   "DAILY_POPULARITY_SAME_CONTENT_TYPE",
+	"weekly":  "WEEKLY_POPULARITY_SAME_CONTENT_TYPE",
+	"monthly": "MONTHLY_POPULARITY_SAME_CONTENT_TYPE",
+}
+
+var justWatchProviderKeys = func() map[string]string {
+	aliases := map[string][]string{
+		"netflix":   {"netflix", "netflixbasicwithads", "netflixkids"},
+		"prime":     {"amazonprime", "amazonprimevideo", "amazonprimevideowithads", "amazonimdbtv"},
+		"disney":    {"disneyplus"},
+		"apple":     {"appletvplus"},
+		"max":       {"max", "hbomax"},
+		"paramount": {"paramountplus", "paramountplusbasicwithads", "paramountplusessential", "paramountpluspremium"},
+		"abc":       {"iview"},
+		"binge":     {"binge"},
+		"sbs":       {"sbsondemand"},
+		"stan":      {"stan"},
+		"hulu":      {"hulu"},
+		"peacock":   {"peacocktv", "peacocktvpremium"},
+		"tubi":      {"tubitv"},
+		"bbc":       {"bbc"},
+		"channel4":  {"all4"},
+		"itvx":      {"itv", "itvpremium"},
+		"now":       {"nowtv"},
+		"crave":     {"crave", "craveamazonchannel", "amazoncrave"},
+		"globoplay": {"globoplay"},
+		"hotstar":   {"hotstar", "jiohotstar"},
+		"mubi":      {"mubi"},
+		"plex":      {"plex"},
+		"itunes":    {"itunes"},
+		"amazon":    {"amazon"},
+		"google":    {"googleplaymovies"},
+	}
+	keys := make(map[string]string)
+	for key, packages := range aliases {
+		for _, pkg := range packages {
+			keys[pkg] = key
+		}
+	}
+	return keys
+}()
 
 type justWatch struct {
 	endpoint string
@@ -100,14 +147,6 @@ type justWatch struct {
 	slots    chan struct{}
 	mu       sync.Mutex
 	resumeAt time.Time
-}
-
-type upstreamCooldown struct {
-	until time.Time
-}
-
-func (e *upstreamCooldown) Error() string {
-	return "JustWatch access paused until " + e.until.UTC().Format(time.RFC3339)
 }
 
 func newJustWatch(endpoint string, client *http.Client) *justWatch {
@@ -135,13 +174,8 @@ type titleNode struct {
 	}
 }
 
-type chartTitle struct {
-	meta   meta
-	genres []string
-	offers map[string]offerType
-}
-
-func (j *justWatch) chart(country country, media mediaType, period chartPeriod) ([]chartTitle, error) {
+func (j *justWatch) chart(ctx context.Context, country country, media mediaType, period chartPeriod) ([]chartTitle, error) {
+	format := justWatchMedia[media.name]
 	var data struct {
 		StreamingCharts struct {
 			Edges []struct {
@@ -156,11 +190,11 @@ func (j *justWatch) chart(country country, media mediaType, period chartPeriod) 
 		"country": country.code,
 		"first":   chartSize,
 		"filter": map[string]string{
-			"category":   period.category,
-			"objectType": media.objectType,
+			"category":   justWatchCategories[period.key],
+			"objectType": format.objectType,
 		},
 	}
-	if err := j.query(context.Background(), chartQuery, variables, &data); err != nil {
+	if err := j.query(ctx, chartQuery, variables, &data); err != nil {
 		return nil, fmt.Errorf("JustWatch %s %s chart: %w", country.code, media.name, err)
 	}
 
@@ -174,7 +208,7 @@ func (j *justWatch) chart(country country, media mediaType, period chartPeriod) 
 		node := edge.Node
 		rank := edge.StreamingChartInfo.Rank
 		if node.Content.Title == "" || !justWatchID.MatchString(node.ID) ||
-			!strings.HasPrefix(node.ID, media.nodePrefix) || rank < 1 || rank > chartSize {
+			!strings.HasPrefix(node.ID, format.nodePrefix) || rank < 1 || rank > chartSize {
 			continue
 		}
 		id := node.Content.ExternalIDs.IMDbID
@@ -189,7 +223,7 @@ func (j *justWatch) chart(country country, media mediaType, period chartPeriod) 
 		offers := make(map[string]offerType)
 		for _, offer := range node.Offers {
 			if kind := offerKind(offer.MonetizationType); kind != 0 && offer.Package.TechnicalName != "" {
-				offers[offer.Package.TechnicalName] |= kind
+				offers[justWatchProviderKeys[offer.Package.TechnicalName]] |= kind
 			}
 		}
 		genres := make([]string, 0, len(node.Content.Genres))
@@ -205,6 +239,9 @@ func (j *justWatch) chart(country country, media mediaType, period chartPeriod) 
 }
 
 func (j *justWatch) title(ctx context.Context, country country, media mediaType, id, nodeID string) (meta, error) {
+	if !justWatchID.MatchString(nodeID) || !strings.HasPrefix(nodeID, justWatchMedia[media.name].nodePrefix) {
+		return meta{}, errTitleGone
+	}
 	var data struct {
 		Node titleNode
 	}

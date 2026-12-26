@@ -142,7 +142,7 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(loads) != 2 || loads[chartPeriods[0].category] != 1 || loads[chartPeriods[1].category] != 1 {
+	if len(loads) != 2 || loads[justWatchCategories["daily"]] != 1 || loads[justWatchCategories["weekly"]] != 1 {
 		t.Fatalf("expected one shared chart request per period, got %v", loads)
 	}
 }

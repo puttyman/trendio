@@ -22,26 +22,24 @@ var countries = []country{
 }
 
 type mediaType struct {
-	name       string
-	objectType string
-	nodePrefix string
-	label      string
+	name  string
+	label string
 }
 
 var mediaTypes = []mediaType{
-	{"movie", "MOVIE", "tm", "Movies"},
-	{"series", "SHOW", "ts", "TV series"},
+	{"movie", "Movies"},
+	{"series", "TV series"},
 }
 
 type chartPeriod struct {
-	label    string
-	category string
+	label string
+	key   string
 }
 
 var chartPeriods = []chartPeriod{
-	{"Daily", "DAILY_POPULARITY_SAME_CONTENT_TYPE"},
-	{"Weekly", "WEEKLY_POPULARITY_SAME_CONTENT_TYPE"},
-	{"Monthly", "MONTHLY_POPULARITY_SAME_CONTENT_TYPE"},
+	{"Daily", "daily"},
+	{"Weekly", "weekly"},
+	{"Monthly", "monthly"},
 }
 
 type offerType uint8
@@ -94,36 +92,35 @@ var providerModes = []choice{
 type provider struct {
 	key, name string
 	countries []string
-	packages  []string
 	offers    offerType
 }
 
 var providers = []provider{
-	{"netflix", "Netflix", nil, []string{"netflix", "netflixbasicwithads", "netflixkids"}, streaming},
-	{"prime", "Prime Video", nil, []string{"amazonprime", "amazonprimevideo", "amazonprimevideowithads", "amazonimdbtv"}, streaming},
-	{"disney", "Disney+", nil, []string{"disneyplus"}, streaming},
-	{"apple", "Apple TV", nil, []string{"appletvplus"}, streaming},
-	{"max", "HBO Max", nil, []string{"max", "hbomax"}, streaming},
-	{"paramount", "Paramount+", nil, []string{"paramountplus", "paramountplusbasicwithads", "paramountplusessential", "paramountpluspremium"}, streaming},
-	{"abc", "ABC iview", []string{"AU"}, []string{"iview"}, free},
-	{"binge", "BINGE", []string{"AU"}, []string{"binge"}, streaming},
-	{"sbs", "SBS On Demand", []string{"AU"}, []string{"sbsondemand"}, free},
-	{"stan", "Stan", []string{"AU"}, []string{"stan"}, streaming},
-	{"hulu", "Hulu", []string{"US"}, []string{"hulu"}, streaming},
-	{"peacock", "Peacock", []string{"US"}, []string{"peacocktv", "peacocktvpremium"}, streaming},
-	{"tubi", "Tubi", []string{"AU", "US", "GB", "CA", "MX"}, []string{"tubitv"}, free},
-	{"bbc", "BBC iPlayer", []string{"GB"}, []string{"bbc"}, free},
-	{"channel4", "Channel 4", []string{"GB"}, []string{"all4"}, streaming},
-	{"itvx", "ITVX", []string{"GB"}, []string{"itv", "itvpremium"}, streaming},
-	{"now", "NOW", []string{"GB"}, []string{"nowtv"}, streaming},
-	{"crave", "Crave", []string{"CA"}, []string{"crave", "craveamazonchannel", "amazoncrave"}, streaming},
-	{"globoplay", "Globoplay", []string{"BR"}, []string{"globoplay"}, streaming},
-	{"hotstar", "JioHotstar", []string{"IN"}, []string{"hotstar", "jiohotstar"}, streaming},
-	{"mubi", "MUBI", nil, []string{"mubi"}, streaming},
-	{"plex", "Plex", nil, []string{"plex"}, streaming},
-	{"itunes", "Apple TV Store", nil, []string{"itunes"}, rental},
-	{"amazon", "Amazon Video Store", nil, []string{"amazon"}, rental},
-	{"google", "Google Play Movies", nil, []string{"googleplaymovies"}, rental},
+	{"netflix", "Netflix", nil, streaming},
+	{"prime", "Prime Video", nil, streaming},
+	{"disney", "Disney+", nil, streaming},
+	{"apple", "Apple TV", nil, streaming},
+	{"max", "HBO Max", nil, streaming},
+	{"paramount", "Paramount+", nil, streaming},
+	{"abc", "ABC iview", []string{"AU"}, free},
+	{"binge", "BINGE", []string{"AU"}, streaming},
+	{"sbs", "SBS On Demand", []string{"AU"}, free},
+	{"stan", "Stan", []string{"AU"}, streaming},
+	{"hulu", "Hulu", []string{"US"}, streaming},
+	{"peacock", "Peacock", []string{"US"}, streaming},
+	{"tubi", "Tubi", []string{"AU", "US", "GB", "CA", "MX"}, free},
+	{"bbc", "BBC iPlayer", []string{"GB"}, free},
+	{"channel4", "Channel 4", []string{"GB"}, streaming},
+	{"itvx", "ITVX", []string{"GB"}, streaming},
+	{"now", "NOW", []string{"GB"}, streaming},
+	{"crave", "Crave", []string{"CA"}, streaming},
+	{"globoplay", "Globoplay", []string{"BR"}, streaming},
+	{"hotstar", "JioHotstar", []string{"IN"}, streaming},
+	{"mubi", "MUBI", nil, streaming},
+	{"plex", "Plex", nil, streaming},
+	{"itunes", "Apple TV Store", nil, rental},
+	{"amazon", "Amazon Video Store", nil, rental},
+	{"google", "Google Play Movies", nil, rental},
 }
 
 // Preferences are carried in the manifest URL and contain only public option keys.
@@ -236,13 +233,9 @@ func (p preferences) providerOptions(country country, configured bool) []provide
 }
 
 func (p preferences) filter(discover provider) func(chartTitle) bool {
-	selected := make(map[string]bool)
-	for _, service := range providers {
-		if slices.Contains(p.Providers, service.key) {
-			for _, key := range service.packages {
-				selected[key] = true
-			}
-		}
+	selected := make(map[string]bool, len(p.Providers))
+	for _, key := range p.Providers {
+		selected[key] = true
 	}
 	offers := p.allowedOffers()
 	if discover.key != "" {
@@ -258,7 +251,7 @@ func (p preferences) filter(discover provider) func(chartTitle) bool {
 			return true
 		}
 		for pkg, kind := range title.offers {
-			if kind&offers == 0 || discover.key != "" && !slices.Contains(discover.packages, pkg) {
+			if kind&offers == 0 || discover.key != "" && discover.key != pkg {
 				continue
 			}
 			if p.providerAllowed(selected[pkg]) {
