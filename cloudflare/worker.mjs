@@ -32,25 +32,57 @@ async function readForm(request) {
   }
 }
 
-// Every request runs in this one object. Go shares its cache and its JustWatch connections between requests,
-// and a plain Worker cancels a request that waits on network activity started by another.
+// Every request runs in this one object, next to its database. Go shares connections between requests, and a
+// plain Worker cancels a request that waits on network activity started by another.
 export class TrendioApp extends DurableObject {
+  alarmChange = Promise.resolve();
+
+  // Only one alarm can be set, so keep the earliest. Changes run in turn, so that none is lost.
+  setAlarm(time) {
+    this.alarmChange = this.alarmChange.then(async () => {
+      const current = await this.ctx.storage.getAlarm();
+      if (current === null || time < current) await this.ctx.storage.setAlarm(time);
+    }).catch((error) => console.error("Setting the refresh alarm", error));
+    this.ctx.waitUntil(this.alarmChange);
+  }
+
   startGo() {
-    if (!this.handle) {
+    if (!this.runtime) {
       const go = new globalThis.Go();
       const upstream = this.env.TRENDIO_JUSTWATCH_URL;
-      go.env = upstream ? { TRENDIO_JUSTWATCH_URL: upstream } : {};
+      go.env = {
+        ...(upstream && { TRENDIO_JUSTWATCH_URL: upstream }),
+        TRENDIO_REFRESH_INTERVAL: this.env.TRENDIO_REFRESH_INTERVAL ?? "",
+      };
+      globalThis.trendioHost = {
+        query: (statement, args) => {
+          try {
+            return { rows: [...this.ctx.storage.sql.exec(statement, ...args).raw()] };
+          } catch (error) {
+            return { error: String(error) };
+          }
+        },
+        setAlarm: (time) => this.setAlarm(time),
+      };
       const module = new WebAssembly.Instance(trendioWasm, go.importObject);
       const stopped = go.run(module);
-      // Keep the handler on this object, so a replacement object never reuses an old runtime.
-      const handle = globalThis.trendioHandle;
+      // Keep the runtime on this object, so a replacement object never reuses an old one.
+      const runtime = { handle: globalThis.trendioHandle, refresh: globalThis.trendioRefresh };
+      delete globalThis.trendioHost;
       delete globalThis.trendioHandle;
-      this.handle = handle;
+      delete globalThis.trendioRefresh;
+      this.runtime = runtime;
       stopped.catch((error) => console.error("Trendio runtime stopped", error)).finally(() => {
-        if (this.handle === handle) this.handle = undefined;
+        if (this.runtime === runtime) this.runtime = undefined;
       });
     }
-    return this.handle;
+    return this.runtime;
+  }
+
+  // Refreshes the charts that are due, then waits for Go's next alarm to be set.
+  async alarm() {
+    await new Promise((resolve) => this.startGo().refresh(resolve));
+    await this.alarmChange;
   }
 
   async fetch(request) {
@@ -63,7 +95,7 @@ export class TrendioApp extends DurableObject {
       return settings === null ? profile.load() : profile.save(settings);
     };
     return await new Promise((resolve) => {
-      this.startGo()(
+      this.startGo().handle(
         request.method, request.url, JSON.stringify(requestHeaders), body, this.env.TRENDIO_ACCESS_KEY ?? null, profileStorage,
         (status, headerJSON, text) => {
           const headers = new Headers();

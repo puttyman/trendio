@@ -27,7 +27,6 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-          cache: false
       - name: Check formatting
         run: |
           unformatted="$(gofmt -l .)"
@@ -57,6 +56,11 @@ jobs:
             tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
           manifest="${location%/configure#install}/manifest.json"
           curl -fsS "$base$manifest" | jq -e '.types == ["series"] and (.catalogs | map(.id) == ["trendio-ca-series"])'
+          # The database and the profile must survive a restart.
+          docker compose restart trendio
+          docker compose up --wait --wait-timeout 60
+          docker compose exec -T trendio test -s /data/trendio.db
+          curl -fsS "$base$manifest" | jq -e '.types == ["series"]'
       - name: Save the tested Docker image
         if: github.event_name == 'workflow_dispatch' && inputs.export_image
         run: docker image save trendio:local | gzip > "$RUNNER_TEMP/trendio-linux-amd64.tar.gz"

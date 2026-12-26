@@ -47,7 +47,7 @@ func TestIndividualServiceRankings(t *testing.T) {
 		]}}}`)
 	}))
 	defer upstream.Close()
-	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
+	handler := newTestAddon(t, newJustWatch(upstream.URL, upstream.Client()), nil)
 	profile := preferences{
 		Countries: []string{"us", "au"}, Types: []string{"movie"}, Period: 1,
 		ProviderMode: "separate", Providers: []string{"hulu"}, Rankings: []string{"trending", "popular"},
@@ -80,7 +80,7 @@ func TestIndividualServiceRankings(t *testing.T) {
 
 func TestSavedProfileCanChangeCatalogsAtSameURL(t *testing.T) {
 	store := fileProfiles{dir: t.TempDir()}
-	handler := newAddon(nil, store)
+	handler := newTestAddon(t, nil, store)
 	link := submitConfiguration(t, handler, url.Values{
 		"country": {"au"}, "type": {"movie"}, "period": {"0"},
 		"service-mode": {"separate"}, "provider": {"netflix"}, "ranking": {"trending"},
@@ -89,7 +89,7 @@ func TestSavedProfileCanChangeCatalogsAtSameURL(t *testing.T) {
 		t.Fatalf("not a saved profile: %s", link.Path)
 	}
 	manifestPath := strings.TrimSuffix(link.Path, "/configure") + "/manifest.json"
-	handler = newAddon(nil, store)
+	handler = newTestAddon(t, nil, store)
 	initial := requestAddon(handler, manifestPath)
 	if initial.Code != http.StatusOK || !strings.Contains(initial.Body.String(), "Netflix · Australia · Trending") {
 		t.Fatalf("saved profile did not survive server restart: %s", initial.Body)

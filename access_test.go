@@ -9,7 +9,7 @@ import (
 
 func TestPublicSetupRequiresAccessKeyToInstall(t *testing.T) {
 	key := strings.Repeat("a", 64)
-	handler := protectAddon(newAddon(exampleSource{}, nil), key, true)
+	handler := protectAddon(newTestAddon(t, exampleSource{}, nil), key, true)
 	setup := requestAddon(handler, "/configure")
 	if setup.Code != http.StatusOK || !strings.Contains(setup.Body.String(), `name="access-key"`) ||
 		strings.Contains(setup.Body.String(), key) {
@@ -49,7 +49,7 @@ func TestPublicSetupRequiresAccessKeyToInstall(t *testing.T) {
 }
 
 func TestConfiguredAccessFailsClosedForInvalidSecret(t *testing.T) {
-	handler := protectAddon(newAddon(nil, nil), "", true)
+	handler := protectAddon(newTestAddon(t, nil, nil), "", true)
 	if got := requestAddon(handler, "/manifest.json").Code; got != http.StatusServiceUnavailable {
 		t.Errorf("invalid server key status = %d, want 503", got)
 	}

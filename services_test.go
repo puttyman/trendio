@@ -51,7 +51,7 @@ func TestSavedProfileSurvivesARetiredService(t *testing.T) {
 		if err := store.save(context.Background(), id, data); err != nil {
 			t.Fatal(err)
 		}
-		handler := newAddon(nil, store)
+		handler := newTestAddon(t, nil, store)
 		for _, base := range []string{"/c/" + id, profile.path()} {
 			response := requestAddon(handler, base+"/manifest.json")
 			if response.Code != http.StatusOK || strings.Contains(response.Body.String(), `"catalogs":null`) {

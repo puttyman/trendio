@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	justWatchName     = "justwatch"
 	justWatchPageSize = 100
 	justWatchURL      = "https://www.justwatch.com"
 	posterHost        = "https://images.justwatch.com"

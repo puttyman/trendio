@@ -25,7 +25,7 @@ func (exampleSource) title(_ context.Context, _ country, media mediaType, addonI
 }
 
 func TestAddonAcceptsAnAlternateSource(t *testing.T) {
-	handler := newAddon(exampleSource{}, nil)
+	handler := newTestAddon(t, exampleSource{}, nil)
 	profile := preferences{
 		Countries: []string{"au"}, Types: []string{"movie"}, Genres: []string{"doc"},
 		Access: "subscription", ProviderMode: "include", Providers: []string{"netflix"},
