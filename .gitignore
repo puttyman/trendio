@@ -2,4 +2,4 @@
 /.env*
 /.wrangler/
 /cloudflare/.build/
-/trendy
+/trendio

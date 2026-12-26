@@ -28,6 +28,6 @@ func main() {
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       time.Minute,
 	}
-	log.Printf("Trendy is listening on %s. Manifest at /manifest.json", server.Addr)
+	log.Printf("Trendio is listening on %s. Manifest at /manifest.json", server.Addr)
 	log.Fatal(server.ListenAndServe())
 }

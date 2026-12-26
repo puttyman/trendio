@@ -8,7 +8,7 @@ import (
 
 var errTitleGone = errors.New("no source title found")
 
-// chartSource maps an upstream catalog to Trendy's shared genres, service keys,
+// chartSource maps an upstream catalog to Trendio's shared genres, service keys,
 // offer types, and Stremio metadata. Titles are returned in the source's rank order.
 type chartSource interface {
 	chart(ctx context.Context, region country, media mediaType, period chartPeriod) ([]chartTitle, error)
@@ -26,6 +26,6 @@ func (e *upstreamCooldown) Error() string {
 type chartTitle struct {
 	meta   meta
 	genres []string
-	// The empty key represents offers from services outside Trendy's selector.
+	// The empty key represents offers from services outside Trendio's selector.
 	offers map[string]offerType
 }

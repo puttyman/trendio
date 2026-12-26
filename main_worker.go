@@ -41,6 +41,6 @@ func main() {
 		}()
 		return nil
 	})
-	js.Global().Set("trendyHandle", handle)
+	js.Global().Set("trendioHandle", handle)
 	select {}
 }

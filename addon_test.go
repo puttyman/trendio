@@ -22,8 +22,8 @@ func TestManifest(t *testing.T) {
 	}
 	decodeResponse(t, response, &manifest)
 	want := map[string]string{
-		"trendy-au-movie": "movie", "trendy-us-movie": "movie", "trendy-uk-movie": "movie",
-		"trendy-au-series": "series", "trendy-us-series": "series", "trendy-uk-series": "series",
+		"trendio-au-movie": "movie", "trendio-us-movie": "movie", "trendio-uk-movie": "movie",
+		"trendio-au-series": "series", "trendio-us-series": "series", "trendio-uk-series": "series",
 	}
 	for _, catalog := range manifest.Catalogs {
 		if want[catalog.ID] != catalog.Type || len(catalog.Extra) != 2 ||
@@ -74,15 +74,15 @@ func TestCatalogRankAndProviderFilters(t *testing.T) {
 	}))
 	defer upstream.Close()
 	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
-	base := "/catalog/movie/trendy-au-movie"
+	base := "/catalog/movie/trendio-au-movie"
 	tests := []struct {
 		suffix string
 		want   []string
 	}{
-		{".json", []string{"tt101", "trendy:au:tm2", "tt103"}},
-		{"/genre=Prime%20Video.json", []string{"tt101", "trendy:au:tm2"}},
-		{"/genre=Disney%2B.json", []string{"trendy:au:tm2"}},
-		{"/genre=Prime+Video&skip=1.json", []string{"trendy:au:tm2"}},
+		{".json", []string{"tt101", "trendio:au:tm2", "tt103"}},
+		{"/genre=Prime%20Video.json", []string{"tt101", "trendio:au:tm2"}},
+		{"/genre=Disney%2B.json", []string{"trendio:au:tm2"}},
+		{"/genre=Prime+Video&skip=1.json", []string{"trendio:au:tm2"}},
 		{"/skip=100.json", []string{}},
 	}
 	for _, test := range tests {
@@ -112,9 +112,9 @@ func TestCatalogRankAndProviderFilters(t *testing.T) {
 		t.Fatalf("upstream requests = %d, want 1", count)
 	}
 	for path, want := range map[string]int{
-		base + "/skip=-1.json":                 http.StatusBadRequest,
-		base + "/genre=BBC%20iPlayer.json":     http.StatusBadRequest,
-		"/catalog/series/trendy-au-movie.json": http.StatusNotFound,
+		base + "/skip=-1.json":                  http.StatusBadRequest,
+		base + "/genre=BBC%20iPlayer.json":      http.StatusBadRequest,
+		"/catalog/series/trendio-au-movie.json": http.StatusNotFound,
 	} {
 		if got := requestAddon(handler, path).Code; got != want {
 			t.Errorf("%s status = %d, want %d", path, got, want)
@@ -131,7 +131,7 @@ func TestFallbackTitleWithoutLoadingChart(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Errorf("decoding title request: %v", err)
 		}
-		if !strings.Contains(payload.Query, "TrendyTitle") ||
+		if !strings.Contains(payload.Query, "TrendioTitle") ||
 			payload.Variables["country"] != "GB" || payload.Variables["id"] != "ts22" {
 			t.Errorf("unexpected title request: %v", payload.Variables)
 		}
@@ -140,18 +140,18 @@ func TestFallbackTitleWithoutLoadingChart(t *testing.T) {
 	}))
 	defer upstream.Close()
 	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
-	response := requestAddon(handler, "/meta/series/trendy%3Auk%3Ats22.json")
+	response := requestAddon(handler, "/meta/series/trendio%3Auk%3Ats22.json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("fallback title status = %d, body = %s", response.Code, response.Body)
 	}
 	var result struct{ Meta meta }
 	decodeResponse(t, response, &result)
-	if result.Meta.ID != "trendy:uk:ts22" || result.Meta.Type != "series" ||
+	if result.Meta.ID != "trendio:uk:ts22" || result.Meta.Type != "series" ||
 		result.Meta.Description != "An example." || len(result.Meta.Links) != 1 ||
 		result.Meta.Links[0].URL != justWatchURL+"/uk/tv-series/example" {
 		t.Fatalf("unexpected fallback metadata: %+v", result.Meta)
 	}
-	if got := requestAddon(handler, "/meta/movie/trendy:uk:ts22.json").Code; got != http.StatusNotFound {
+	if got := requestAddon(handler, "/meta/movie/trendio:uk:ts22.json").Code; got != http.StatusNotFound {
 		t.Errorf("wrong type status = %d, want 404", got)
 	}
 }

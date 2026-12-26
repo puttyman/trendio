@@ -8,4 +8,4 @@ if [ ! -f "$wasm_exec" ]; then
     wasm_exec="$goroot/misc/wasm/wasm_exec.js"
 fi
 cp "$wasm_exec" cloudflare/.build/wasm_exec.js
-GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cloudflare/.build/trendy.wasm .
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cloudflare/.build/trendio.wasm .

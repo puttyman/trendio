@@ -82,8 +82,8 @@ func TestJustWatchCooldownAcrossCountries(t *testing.T) {
 	source := newJustWatch(upstream.URL, upstream.Client())
 	handler := newAddon(source)
 	for _, path := range []string{
-		"/catalog/movie/trendy-au-movie.json",
-		"/catalog/series/trendy-uk-series.json",
+		"/catalog/movie/trendio-au-movie.json",
+		"/catalog/series/trendio-uk-series.json",
 	} {
 		if got := requestAddon(handler, path).Code; got != http.StatusServiceUnavailable {
 			t.Errorf("%s status = %d, want 503", path, got)

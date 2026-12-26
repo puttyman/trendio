@@ -106,7 +106,7 @@ func newAddon(source chartSource) http.Handler {
 }
 
 func catalogID(country country, media mediaType) string {
-	return "trendy-" + country.slug + "-" + media.name
+	return "trendio-" + country.slug + "-" + media.name
 }
 
 func withPreferences(handler func(http.ResponseWriter, *http.Request, preferences)) http.HandlerFunc {
@@ -153,16 +153,16 @@ func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) 
 		}
 	}
 	manifest := map[string]any{
-		"id":            "com.puttyman.trendy",
+		"id":            "com.puttyman.trendio",
 		"version":       addonVersion,
-		"name":          "Trendy",
+		"name":          "Trendio",
 		"description":   "Your choice of regional JustWatch streaming charts.",
 		"types":         types,
 		"catalogs":      catalogs,
 		"behaviorHints": map[string]bool{"configurable": true},
 		"resources": []any{
 			"catalog",
-			map[string]any{"name": "meta", "types": types, "idPrefixes": []string{"trendy:"}},
+			map[string]any{"name": "meta", "types": types, "idPrefixes": []string{"trendio:"}},
 		},
 	}
 	writeJSON(w, http.StatusOK, manifest)
@@ -236,9 +236,9 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 
 func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) {
 	id, jsonPath := strings.CutSuffix(r.PathValue("id"), ".json")
-	slug, nodeID, hasRegion := strings.Cut(strings.TrimPrefix(id, "trendy:"), ":")
+	slug, nodeID, hasRegion := strings.Cut(strings.TrimPrefix(id, "trendio:"), ":")
 	chart := a.catalogs[catalogID(country{slug: slug}, mediaType{name: r.PathValue("type")})]
-	if !jsonPath || !hasRegion || !strings.HasPrefix(id, "trendy:") || chart == nil || nodeID == "" {
+	if !jsonPath || !hasRegion || !strings.HasPrefix(id, "trendio:") || chart == nil || nodeID == "" {
 		writeError(w, http.StatusNotFound, "Unknown title")
 		return
 	}

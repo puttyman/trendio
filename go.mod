@@ -1,3 +1,3 @@
-module github.com/puttyman/trendy
+module github.com/puttyman/trendio
 
 go 1.22

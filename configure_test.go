@@ -36,7 +36,7 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 	}
 	decodeResponse(t, manifest, &result)
 	if !reflect.DeepEqual(result.Types, []string{"series"}) || len(result.Catalogs) != 2 ||
-		result.Catalogs[0].ID != "trendy-au-series" || result.Catalogs[1].ID != "trendy-br-series" ||
+		result.Catalogs[0].ID != "trendio-au-series" || result.Catalogs[1].ID != "trendio-br-series" ||
 		!strings.Contains(result.Catalogs[1].Name, "Weekly") || !result.BehaviorHints["configurable"] {
 		t.Fatalf("unexpected configured manifest: %+v", result)
 	}
@@ -52,10 +52,10 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 	}
 
 	profilePath := strings.TrimSuffix(link.Path, "/configure")
-	if got := requestAddon(handler, profilePath+"/catalog/movie/trendy-au-movie.json").Code; got != http.StatusNotFound {
+	if got := requestAddon(handler, profilePath+"/catalog/movie/trendio-au-movie.json").Code; got != http.StatusNotFound {
 		t.Errorf("unselected movie chart status = %d, want 404", got)
 	}
-	if got := requestAddon(handler, profilePath+"/catalog/series/trendy-de-series.json").Code; got != http.StatusNotFound {
+	if got := requestAddon(handler, profilePath+"/catalog/series/trendio-de-series.json").Code; got != http.StatusNotFound {
 		t.Errorf("unselected country status = %d, want 404", got)
 	}
 }
@@ -107,7 +107,7 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 	}))
 	defer upstream.Close()
 	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
-	chart := "/catalog/movie/trendy-au-movie"
+	chart := "/catalog/movie/trendio-au-movie"
 
 	tests := []struct {
 		name, suffix string

@@ -6,15 +6,15 @@ COPY go.mod *.go ./
 COPY assets ./assets
 COPY web ./web
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/trendy .
+    go build -trimpath -ldflags="-s -w" -o /out/trendio .
 
 FROM alpine:3.24
-LABEL org.opencontainers.image.source="https://github.com/puttyman/trendy"
+LABEL org.opencontainers.image.source="https://github.com/puttyman/trendio"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=build /out/trendy /trendy
+COPY --from=build /out/trendio /trendio
 ENV HOST=0.0.0.0 PORT=7000
 USER 65532:65532
 EXPOSE 7000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
     CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/healthz" || exit 1
-ENTRYPOINT ["/trendy"]
+ENTRYPOINT ["/trendio"]

@@ -1,20 +1,20 @@
 import "./.build/wasm_exec.js";
-import trendyWasm from "./.build/trendy.wasm";
+import trendioWasm from "./.build/trendio.wasm";
 
 const keyPattern = /^[A-Za-z0-9_-]{32,128}$/;
 const encoder = new TextEncoder();
 const maxFormBytes = 8192;
 
 function startGo() {
-  if (typeof globalThis.trendyHandle !== "function") {
+  if (typeof globalThis.trendioHandle !== "function") {
     const go = new globalThis.Go();
-    const module = new WebAssembly.Instance(trendyWasm, go.importObject);
+    const module = new WebAssembly.Instance(trendioWasm, go.importObject);
     go.run(module).catch((error) => {
-      delete globalThis.trendyHandle;
-      console.error("Trendy runtime stopped", error);
+      delete globalThis.trendioHandle;
+      console.error("Trendio runtime stopped", error);
     });
   }
-  return globalThis.trendyHandle;
+  return globalThis.trendioHandle;
 }
 
 async function readForm(request) {
@@ -59,11 +59,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     let mount = "";
-    if (env.TRENDY_ACCESS_KEY !== undefined) {
-      if (!keyPattern.test(env.TRENDY_ACCESS_KEY)) {
-        return addonResponse(503, "Trendy access key is not configured correctly.");
+    if (env.TRENDIO_ACCESS_KEY !== undefined) {
+      if (!keyPattern.test(env.TRENDIO_ACCESS_KEY)) {
+        return addonResponse(503, "Trendio access key is not configured correctly.");
       }
-      mount = accessPath(url, env.TRENDY_ACCESS_KEY);
+      mount = accessPath(url, env.TRENDIO_ACCESS_KEY);
       if (mount === null) return addonResponse(404, "Not found");
     }
 

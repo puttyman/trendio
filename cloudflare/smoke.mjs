@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
 
-const key = "trendy_ci_example_key_for_local_tests_2026";
+const key = "trendio_ci_example_key_for_local_tests_2026";
 const mount = "/access/" + key;
-const port = process.env.TRENDY_SMOKE_PORT || "18787";
+const port = process.env.TRENDIO_SMOKE_PORT || "18787";
 const base = "http://127.0.0.1:" + port;
 const worker = spawn("wrangler", [
   "dev", "--local", "--port", port, "--inspector-port", "0",
-  "--var", "TRENDY_ACCESS_KEY:" + key,
+  "--var", "TRENDIO_ACCESS_KEY:" + key,
 ], {
   stdio: "inherit",
   env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" },
@@ -44,7 +44,7 @@ try {
   assert.equal(manifest.headers.get("referrer-policy"), "no-referrer");
   const data = await manifest.json();
   assert.deepEqual(data.types, ["series"]);
-  assert.deepEqual(data.catalogs.map((catalog) => catalog.id), ["trendy-ca-series"]);
+  assert.deepEqual(data.catalogs.map((catalog) => catalog.id), ["trendio-ca-series"]);
   console.log("Verified the private Worker configuration and manifest in workerd.");
 } finally {
   worker.kill("SIGTERM");

@@ -24,7 +24,7 @@ const (
 )
 
 const chartQuery = `
-query TrendyChart($country: Country!, $filter: StreamingChartsFilter!, $first: Int!) {
+query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $first: Int!) {
   streamingCharts(country: $country, filter: $filter, first: $first, after: "") {
     edges {
       streamingChartInfo { rank }
@@ -63,7 +63,7 @@ query TrendyChart($country: Country!, $filter: StreamingChartsFilter!, $first: I
 }`
 
 const titleQuery = `
-query TrendyTitle($country: Country!, $id: ID!) {
+query TrendioTitle($country: Country!, $id: ID!) {
   node(id: $id) {
     ... on Movie {
       id
@@ -213,7 +213,7 @@ func (j *justWatch) chart(ctx context.Context, country country, media mediaType,
 		}
 		id := node.Content.ExternalIDs.IMDbID
 		if !imdbID.MatchString(id) {
-			id = "trendy:" + country.slug + ":" + node.ID
+			id = "trendio:" + country.slug + ":" + node.ID
 		}
 		if seen[id] {
 			continue
@@ -301,7 +301,7 @@ func (j *justWatch) query(ctx context.Context, query string, variables map[strin
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "Trendy-Stremio/"+addonVersion)
+	request.Header.Set("User-Agent", "Trendio-Stremio/"+addonVersion)
 
 	response, err := j.client.Do(request)
 	if err != nil {

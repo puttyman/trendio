@@ -6,4 +6,4 @@
 cloudflare/.build
 *.tar.gz
 *_test.go
-trendy
+trendio

@@ -37,7 +37,7 @@ jobs:
           fi
       - run: go vet ./...
       - run: go test -race -cover ./...
-      - run: go build -o "$RUNNER_TEMP/trendy" .
+      - run: go build -o "$RUNNER_TEMP/trendio" .
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -56,16 +56,16 @@ jobs:
           location="$(curl -fsS --data 'country=ca&type=series&period=0' --dump-header - --output /dev/null "$base/configure" |
             tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
           manifest="${location%/configure#install}/manifest.json"
-          curl -fsS "$base$manifest" | jq -e '.types == ["series"] and (.catalogs | map(.id) == ["trendy-ca-series"])'
+          curl -fsS "$base$manifest" | jq -e '.types == ["series"] and (.catalogs | map(.id) == ["trendio-ca-series"])'
       - name: Save the tested Docker image
         if: github.event_name == 'workflow_dispatch' && inputs.export_image
-        run: docker image save trendy:local | gzip > "$RUNNER_TEMP/trendy-linux-amd64.tar.gz"
+        run: docker image save trendio:local | gzip > "$RUNNER_TEMP/trendio-linux-amd64.tar.gz"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.export_image
         continue-on-error: true
         with:
-          name: trendy-linux-amd64
-          path: ${{ runner.temp }}/trendy-linux-amd64.tar.gz
+          name: trendio-linux-amd64
+          path: ${{ runner.temp }}/trendio-linux-amd64.tar.gz
           if-no-files-found: error
           retention-days: 3
       - name: Stop Docker Compose

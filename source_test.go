@@ -10,7 +10,7 @@ type exampleSource struct{}
 
 func (exampleSource) chart(_ context.Context, country country, media mediaType, _ chartPeriod) ([]chartTitle, error) {
 	return []chartTitle{{
-		meta:   meta{ID: "trendy:" + country.slug + ":example:one", Type: media.name, Name: "Example"},
+		meta:   meta{ID: "trendio:" + country.slug + ":example:one", Type: media.name, Name: "Example"},
 		genres: []string{"doc"},
 		offers: map[string]offerType{"netflix": subscription},
 	}}, nil
@@ -29,16 +29,16 @@ func TestAddonAcceptsAnAlternateSource(t *testing.T) {
 		Countries: []string{"au"}, Types: []string{"movie"}, Genres: []string{"doc"},
 		Access: "subscription", ProviderMode: "include", Providers: []string{"netflix"},
 	}
-	response := requestAddon(handler, profile.path()+"/catalog/movie/trendy-au-movie.json")
+	response := requestAddon(handler, profile.path()+"/catalog/movie/trendio-au-movie.json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("catalog status = %d, body = %s", response.Code, response.Body)
 	}
 	var result struct{ Metas []meta }
 	decodeResponse(t, response, &result)
-	if len(result.Metas) != 1 || result.Metas[0].ID != "trendy:au:example:one" {
+	if len(result.Metas) != 1 || result.Metas[0].ID != "trendio:au:example:one" {
 		t.Fatalf("unexpected catalog: %+v", result)
 	}
-	if got := requestAddon(handler, "/meta/movie/trendy:au:example:one.json").Code; got != http.StatusOK {
+	if got := requestAddon(handler, "/meta/movie/trendio:au:example:one.json").Code; got != http.StatusOK {
 		t.Errorf("alternate source metadata status = %d", got)
 	}
 }
