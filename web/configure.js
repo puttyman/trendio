@@ -29,7 +29,7 @@ function listCatalogs() {
       for (const prefix of prefixes) {
         for (const ranking of checked("ranking")) {
           const trending = period === "Daily" ? "Trending" : period + " Trending";
-          names.push(prefix + country.dataset.label + " · " + (ranking.value === "popular" ? "Popular" : trending));
+          names.push(prefix + country.dataset.label + " · " + (ranking.value === "trending" ? trending : ranking.dataset.label));
         }
       }
     }

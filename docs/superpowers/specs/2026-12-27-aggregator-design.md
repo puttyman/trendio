@@ -1,6 +1,6 @@
 # Trendio as an aggregator: design and plan
 
-Status: **approved 2026-12-27**, with separate rows for each source. Phase 1 shipped in 0.5.2. Phase 2 is on the `chart-database` branch.
+Status: **approved 2026-12-27**, with separate rows for each source. Phase 1 shipped in 0.5.2. Phase 2 shipped in 0.6.0. Phase 3 is on the `highly-rated` branch.
 
 ## Aim of the project
 
@@ -85,9 +85,9 @@ The way to avoid blocks is to ask for very little. We will not rotate proxies, i
 | Trending | JustWatch streaming charts, per service and country (exists today) |
 | Popular | JustWatch popularity, per service and country (exists today). TMDB if enabled |
 | Most watched | Official top 10s per service and country (Streaming Availability API, or Netflix's own file without a key), Simkl worldwide |
-| Highly rated (new) | JustWatch sorted by IMDb score, per service and country, with a minimum of 20,000 votes so obscure titles don't dominate. Tested for Netflix Australia movies |
+| Highly rated (new) | JustWatch sorted by IMDb score, per service and country, with a minimum of 5,000 votes so obscure titles don't dominate |
 
-The 20,000 minimum is a starting value. Smaller services and TV series may need a lower one.
+Measured on nine services in Australia and Poland: 20,000 votes left Crunchyroll with 14 movies and MUBI with no series, and 1,000 put unknown titles on top.
 
 **How sources appear in Stremio: A chosen**
 

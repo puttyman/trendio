@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,5 +91,60 @@ func TestJustWatchCooldownAcrossCountries(t *testing.T) {
 	source.mu.Unlock()
 	if remaining < 85*time.Second || remaining > 90*time.Second {
 		t.Fatalf("Retry-After was not applied: %v left", remaining)
+	}
+}
+
+func TestHighlyRatedCatalog(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Query     string
+			Variables struct {
+				Filter struct {
+					ObjectTypes []string
+					Packages    []string
+					IMDbVotes   struct{ Min int }
+				}
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decoding request: %v", err)
+		}
+		filter := payload.Variables.Filter
+		if !strings.Contains(payload.Query, "sortBy: IMDB_SCORE") || filter.IMDbVotes.Min != 5000 ||
+			!slices.Equal(filter.ObjectTypes, []string{"SHOW"}) || !slices.Contains(filter.Packages, "stn") {
+			t.Errorf("unexpected request: %+v\n%s", filter, payload.Query)
+		}
+		offer := `"offers":[{"monetizationType":"FLATRATE","package":{"technicalName":"stan"}}]`
+		io.WriteString(w, `{"data":{"popularTitles":{"edges":[
+			{"node":{"id":"ts1","content":{"title":"Best","externalIds":{"imdbId":"tt2"}},`+offer+`}},
+			{"node":{"id":"ts2","content":{"title":"Second best","externalIds":{"imdbId":"tt1"}},`+offer+`}}]}}}`)
+	}))
+	defer upstream.Close()
+	handler := newTestAddon(t, newJustWatch(upstream.URL, upstream.Client()), nil)
+	profile := preferences{
+		Countries: []string{"au"}, Types: []string{"series"}, Period: 1,
+		ProviderMode: "separate", Providers: []string{"stan"}, Rankings: []string{"rated"},
+	}
+	var manifest struct{ Catalogs []catalogManifest }
+	decodeResponse(t, requestAddon(handler, profile.path()+"/manifest.json"), &manifest)
+	if len(manifest.Catalogs) != 1 || manifest.Catalogs[0].ID != "trendio-au-series-stan-rated" ||
+		manifest.Catalogs[0].Name != "Stan · Australia · Highly rated" {
+		t.Fatalf("unexpected catalogs: %+v", manifest.Catalogs)
+	}
+	response := requestAddon(handler, profile.path()+"/catalog/series/trendio-au-series-stan-rated.json")
+	var result struct{ Metas []meta }
+	decodeResponse(t, response, &result)
+	if len(result.Metas) != 2 || result.Metas[0].ID != "tt2" || result.Metas[1].ID != "tt1" {
+		t.Errorf("titles are not in rating order: %+v", result.Metas)
+	}
+}
+
+func TestHighlyRatedIsOffByDefault(t *testing.T) {
+	for name, profile := range map[string]preferences{
+		"default": defaultPreferences(), "setup": setupPreferences(), "older profile": {Rankings: []string{"trending", "popular"}},
+	} {
+		if profile.showsRanking("rated") {
+			t.Errorf("%s profile shows Highly rated", name)
+		}
 	}
 }
