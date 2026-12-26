@@ -60,6 +60,22 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 	}
 }
 
+func TestConfigureDescribesServiceAvailability(t *testing.T) {
+	page := requestAddon(newAddon(nil, nil), "/configure").Body.String()
+	for _, want := range []string{
+		`data-service="hulu" data-countries="US" data-offers="3"`,
+		`data-service="netflix" data-countries="" data-offers="3"`,
+		`data-service="itunes" data-countries="" data-offers="4"`,
+		`name="country" type="checkbox" value="uk" checked data-code="GB"`,
+		`name="access" type="radio" value="rent"  data-offers="4"`,
+		`name="service-mode" type="radio" value="separate" checked`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("configuration page is missing %s", want)
+		}
+	}
+}
+
 func TestConfigureRejectsInvalidPreferences(t *testing.T) {
 	handler := newAddon(nil, nil)
 	for _, form := range []url.Values{

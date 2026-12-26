@@ -84,10 +84,10 @@ var accessModes = []choice{
 }
 
 var providerModes = []choice{
-	{"separate", "Separate catalog for each selected service"},
-	{"", "Any service"},
-	{"include", "Only selected services"},
-	{"exclude", "Hide selected services"},
+	{"separate", "One catalog per service"},
+	{"", "All services combined"},
+	{"include", "Only the ones I pick, combined"},
+	{"exclude", "All except the ones I pick"},
 }
 
 var rankings = []choice{{"trending", "Trending"}, {"popular", "Popular"}}

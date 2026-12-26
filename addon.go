@@ -126,6 +126,7 @@ func (a *addon) withPreferences(handler func(http.ResponseWriter, *http.Request,
 	}
 }
 
+// The setup page previews these catalogs. Keep listCatalogs in web/configure.js in step.
 func (p preferences) variants(region country, media mediaType) []chartRequest {
 	if !p.allowsChart(region, media) {
 		return nil

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 //go:embed web/configure.html web/configure.css web/configure.js assets/icon.svg
@@ -17,10 +16,11 @@ var configureFiles embed.FS
 var configureTemplate = template.Must(template.ParseFS(configureFiles, "web/configure.html"))
 
 type formOption struct {
-	Value    string
-	Label    string
-	Region   string
-	Selected bool
+	Value     string
+	Label     string
+	Countries []string
+	Offers    offerType
+	Selected  bool
 }
 
 func configureAssets() http.Handler {
@@ -102,7 +102,7 @@ func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferenc
 	}
 	for _, country := range countries {
 		data.Countries = append(data.Countries, formOption{
-			Value: country.slug, Label: country.name, Selected: slices.Contains(profile.Countries, country.slug),
+			Value: country.slug, Label: country.name, Countries: []string{country.code}, Selected: slices.Contains(profile.Countries, country.slug),
 		})
 	}
 	for _, media := range mediaTypes {
@@ -127,7 +127,8 @@ func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferenc
 	}
 	for _, mode := range accessModes {
 		data.AccessModes = append(data.AccessModes, formOption{
-			Value: mode.key, Label: mode.label, Selected: mode.key == profile.Access,
+			Value: mode.key, Label: mode.label, Offers: preferences{Access: mode.key}.allowedOffers(),
+			Selected: mode.key == profile.Access,
 		})
 	}
 	for _, mode := range providerModes {
@@ -137,7 +138,7 @@ func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferenc
 	}
 	for _, provider := range providers {
 		data.Providers = append(data.Providers, formOption{
-			Value: provider.key, Label: provider.name, Region: strings.Join(provider.countries, ", "),
+			Value: provider.key, Label: provider.name, Countries: provider.countries, Offers: provider.offers,
 			Selected: slices.Contains(profile.Providers, provider.key),
 		})
 	}

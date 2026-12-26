@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141115">
+  <meta name="theme-color" content="#0f0e13">
   <title>Configure Trendio for Stremio</title>
   <link rel="icon" href="{{.BasePath}}/static/assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{{.BasePath}}/static/web/configure.css">
@@ -12,104 +12,135 @@
 <body>
   <main>
     <header class="intro">
-      <a class="brand" href="{{.BasePath}}/configure"><img src="{{.BasePath}}/static/assets/icon.svg" width="42" height="42" alt="">Trendio</a>
-      <h1>Build your Stremio charts</h1>
-      <p>Follow the JustWatch charts for the countries, genres and streaming services you care about.</p>
+      <div>
+        <a class="brand" href="{{.BasePath}}/configure"><img src="{{.BasePath}}/static/assets/icon.svg" width="36" height="36" alt="">Trendio</a>
+        <h1>{{if .Saved}}Edit your Stremio charts{{else}}See what’s trending, right inside Stremio{{end}}</h1>
+        <p>Pick your countries and streaming services. Trendio turns their JustWatch charts into Stremio catalogs.</p>
+      </div>
+      <div class="podium" aria-hidden="true"><span>1</span><span>2</span><span>3</span></div>
     </header>
 
     {{if .Manifest}}
-    <section class="install panel" id="install" aria-labelledby="install-heading">
-      <h2 id="install-heading">Install in Stremio</h2>
-      {{if .Saved}}
-      <p>Changes saved. The install link stays the same. Open it again in Stremio if your catalog list needs a refresh.</p>
-      {{else if .Legacy}}
-      <p>Generate a saved profile link once to edit this configuration in place on future visits.</p>
-      {{else}}
-      <p>Open Stremio or paste this link into Addons → Add Addon. Use the same Stremio account on your TV.</p>
-      {{end}}
+    <section class="install" id="install" aria-labelledby="install-heading">
+      <div>
+        <h2 id="install-heading">{{if .Legacy}}Update your install link{{else}}Your charts are ready{{end}}</h2>
+        {{if .Saved}}
+        <p>Open this link in Stremio, or paste it into Addons → Add Addon. The link stays the same when you edit your charts, so reopen it if Stremio still shows the old list.</p>
+        {{else}}
+        <p>Generate a saved profile link once to edit this configuration in place on future visits.</p>
+        {{end}}
+      </div>
       <div class="link-row">
         <input id="manifest-url" type="text" aria-label="Manifest URL" value="{{.Manifest}}" readonly>
         <button id="copy-url" class="button secondary" type="button" hidden>Copy link</button>
-      </div>
-      <div class="install-actions">
         <a id="open-stremio" class="button" hidden>Open in Stremio</a>
+      </div>
+      <p class="install-notes">
         <a class="text-link" href="{{.Manifest}}">View manifest</a>
         <span id="copy-status" role="status"></span>
-      </div>
+      </p>
     </section>
     {{end}}
 
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 
-    <form action="{{.FormPath}}" method="post">
-      <div class="layout">
-        <section class="panel" aria-labelledby="markets-heading">
-          <h2 id="markets-heading">Countries and charts</h2>
+    <form id="setup" action="{{.FormPath}}" method="post">
+      <div class="choices">
+        <fieldset id="countries">
+          <legend>Countries</legend>
+          <div class="chips">
+            {{range .Countries}}<label class="chip"><input name="country" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-code="{{index .Countries 0}}" data-label="{{.Label}}"><span class="code" aria-hidden="true">{{index .Countries 0}}</span>{{.Label}}</label>
+            {{end}}
+          </div>
+        </fieldset>
+
+        <section id="services" aria-labelledby="services-heading">
+          <h2 id="services-heading">Streaming services</h2>
           <fieldset>
-            <legend>Countries</legend>
-            <div class="checkbox-grid country-grid">
-              {{range .Countries}}<label class="checkbox"><input name="country" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+            <legend class="visually-hidden">How to use services</legend>
+            <div class="modes">
+              {{range .ProviderModes}}<label class="mode"><input name="service-mode" type="radio" value="{{.Value}}" {{if .Selected}}checked{{end}}>{{.Label}}</label>
+              {{end}}
             </div>
           </fieldset>
-          <div class="columns">
-            <fieldset>
-              <legend>Content</legend>
-              <div class="checkbox-grid">
-                {{range .Types}}<label class="checkbox"><input name="type" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
-              </div>
-            </fieldset>
-            <label class="select-label">
-              Trending period
-              <select name="period">{{range .Periods}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-            </label>
-          </div>
-          <fieldset>
-            <legend>Rankings</legend>
-            <input type="hidden" name="ranking-selection" value="1">
-            <div class="checkbox-grid">
-              {{range .Rankings}}<label class="checkbox"><input name="ranking" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+          <fieldset id="service-options">
+            <legend class="visually-hidden">Services</legend>
+            <div class="tiles">
+              {{range .Providers}}<label class="tile" data-service="{{.Value}}" data-countries="{{range $i, $code := .Countries}}{{if $i}} {{end}}{{$code}}{{end}}" data-offers="{{.Offers}}"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}"><span class="tile-name">{{.Label}}</span>{{if .Countries}}<small>{{range $i, $code := .Countries}}{{if $i}}, {{end}}{{$code}}{{end}}</small>{{end}}</label>
+              {{end}}
             </div>
+            <p class="hint" id="hidden-services" hidden></p>
           </fieldset>
         </section>
 
-        <section class="panel" aria-labelledby="filters-heading">
-          <h2 id="filters-heading">What to show</h2>
+        <section id="charts" aria-labelledby="charts-heading">
+          <h2 id="charts-heading">Charts</h2>
+          <div class="controls">
+            <fieldset id="types">
+              <legend>Content</legend>
+              <div class="segments">
+                {{range .Types}}<label class="segment"><input name="type" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}">{{.Label}}</label>
+                {{end}}
+              </div>
+            </fieldset>
+            <fieldset id="rankings">
+              <legend>Rankings</legend>
+              <input type="hidden" name="ranking-selection" value="1">
+              <div class="segments">
+                {{range .Rankings}}<label class="segment"><input name="ranking" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}>{{.Label}}</label>
+                {{end}}
+              </div>
+            </fieldset>
+            <fieldset id="period">
+              <legend>Trending period</legend>
+              <div class="segments">
+                {{range .Periods}}<label class="segment"><input name="period" type="radio" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}">{{.Label}}</label>
+                {{end}}
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <section aria-labelledby="filters-heading">
+          <h2 id="filters-heading">Filters</h2>
+          <fieldset>
+            <legend>Availability</legend>
+            <div class="chips">
+              {{range .AccessModes}}<label class="chip"><input name="access" type="radio" value="{{.Value}}" {{if .Selected}}checked{{end}} data-offers="{{.Offers}}">{{.Label}}</label>
+              {{end}}
+            </div>
+          </fieldset>
           <fieldset>
             <legend>Genres</legend>
             <p class="hint">Leave blank for all genres. A title can match any genre you select.</p>
-            <div class="checkbox-grid">
-              {{range .Genres}}<label class="checkbox"><input name="genre" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
-            </div>
-          </fieldset>
-          <label class="select-label">
-            Availability
-            <select name="access">{{range .AccessModes}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-          </label>
-          <label class="select-label">
-            Streaming services
-            <select id="service-mode" name="service-mode" aria-controls="service-options">{{range .ProviderModes}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-          </label>
-          <fieldset id="service-options">
-            <legend>Streaming services</legend>
-            <p class="hint">Choose which services your catalogs should show or filter.</p>
-            <div class="checkbox-grid service-grid">
-              {{range .Providers}}<label class="checkbox"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> <span>{{.Label}}{{if .Region}} <small>{{.Region}}</small>{{end}}</span></label>{{end}}
+            <div class="chips">
+              {{range .Genres}}<label class="chip"><input name="genre" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}>{{.Label}}</label>
+              {{end}}
             </div>
           </fieldset>
         </section>
       </div>
-      {{if .RequireKey}}
-      <div class="key-panel panel">
-        <label class="select-label" for="access-key">
-          Access key
+
+      <aside class="summary" aria-label="Your catalogs">
+        <div class="preview" id="preview" hidden>
+          <h2><span class="count" data-count></span> <span data-count-label></span></h2>
+          <p class="hint" id="preview-hint" role="status">This is what you’ll see in Stremio’s Discover tab.</p>
+        </div>
+        {{if .RequireKey}}
+        <div class="key">
+          <label for="access-key">Access key</label>
           <input id="access-key" name="access-key" type="password" required autocomplete="off" spellcheck="false" maxlength="128" aria-describedby="key-hint">
-        </label>
-        <p class="hint" id="key-hint">Ask the Trendio host for the access key to generate an install link.</p>
-      </div>
-      {{end}}
-      <div class="form-actions">
+          <p class="hint" id="key-hint">Ask the Trendio host for the access key to generate an install link.</p>
+        </div>
+        {{end}}
+        <button class="button submit" type="submit">{{if .Saved}}Save changes{{else}}Generate install link{{end}}</button>
+        <a class="text-link reset" href="{{.BasePath}}/configure">{{if .Saved}}Start a new profile{{else}}Reset to defaults{{end}}</a>
+        <div id="preview-list" tabindex="0" role="region" aria-label="Catalog preview" hidden></div>
+      </aside>
+
+      <div class="bar">
+        <p id="bar-status" role="status"></p>
         <button class="button" type="submit">{{if .Saved}}Save changes{{else}}Generate install link{{end}}</button>
-        <a class="text-link" href="{{.BasePath}}/configure">Reset to defaults</a>
       </div>
     </form>
     <footer>Chart data from <a class="text-link" href="https://www.justwatch.com/au/streaming-charts">JustWatch</a>.</footer>

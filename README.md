@@ -2,7 +2,22 @@
 
 # Trendio
 
-Stremio has its own trending catalogs. When you want to know what’s trending on a particular service in your country, it can be hard to compare streaming apps you don’t subscribe to. Trendio uses JustWatch to bring those service-specific charts into Stremio, including Netflix, Disney+, Hulu, HBO Max, Amazon Prime Video, Apple TV+, Paramount+, Peacock, Discovery+, and Crunchyroll. You can discover movies and TV series before deciding where to watch. Playback still depends on the provider and your access to it. [JustWatch Streaming Charts](https://www.justwatch.com/au/streaming-charts)
+**See what’s trending on Netflix, Disney+, Prime Video and more, right inside Stremio.**
+
+Trendio is a self-hosted Stremio add-on that turns [JustWatch streaming charts](https://www.justwatch.com/au/streaming-charts) into catalogs you can browse in Discover. Follow the services you use, or see what’s popular on the ones you don’t subscribe to, in your country or someone else’s.
+
+![Trendio’s setup page, with countries and streaming services to choose from and a live list of the Stremio catalogs they create](docs/screenshot.png)
+
+- **A chart for each service.** Choose from 27 streaming services and stores, including Netflix, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Paramount+, Peacock, Discovery+ and Crunchyroll.
+- **15 countries.** Compare what people are watching in Australia, the US, the UK, India, Brazil and more.
+- **Trending or popular.** Follow daily, weekly or monthly trends for movies and TV series.
+- **Your filters.** Narrow charts by genre, or by subscription, free, or rent and buy.
+- **See it before you install.** The setup page lists the catalogs you’ll get as you choose, and you can edit them later without changing your install link.
+- **Free to host.** Run it with Docker or on the Cloudflare Workers Free plan.
+
+Get started [with Docker](#run-with-docker) or [on Cloudflare](#deploy-on-cloudflare-workers-free), then [install it in Stremio](#install-in-stremio).
+
+Trendio helps you discover titles; it doesn’t stream them. Playback depends on the provider and your access to it.
 
 ## Run with Docker
 
