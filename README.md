@@ -156,3 +156,7 @@ After **Go checks** has passed in GitHub Actions, a repository admin can protect
 
 - MediaFusion lets users configure catalogs before installing and reopen the same profile later. [Install flow](https://github.com/mhdzumair/MediaFusion/blob/main/docs/integrations/stremio.md) · [Configure route](https://github.com/mhdzumair/MediaFusion/blob/main/backend/src/routes/configure.rs)
 - Streaming Catalogs shows country and provider choices alongside a manual install URL. [Configuration source](https://github.com/rleroi/Stremio-Streaming-Catalogs-Addon/blob/master/vue/src/App.vue)
+
+## License
+
+Trendio is available under the [MIT License](LICENSE).
