@@ -14,18 +14,6 @@ export class TrendioProfile extends DurableObject {
   }
 }
 
-function startGo() {
-  if (typeof globalThis.trendioHandle !== "function") {
-    const go = new globalThis.Go();
-    const module = new WebAssembly.Instance(trendioWasm, go.importObject);
-    go.run(module).catch((error) => {
-      delete globalThis.trendioHandle;
-      console.error("Trendio runtime stopped", error);
-    });
-  }
-  return globalThis.trendioHandle;
-}
-
 async function readForm(request) {
   if (request.method !== "POST" || request.body === null) return "";
   const reader = request.body.getReader();
@@ -44,19 +32,39 @@ async function readForm(request) {
   }
 }
 
-export default {
-  async fetch(request, env) {
+// Every request runs in this one object. Go shares its cache and its JustWatch connections between requests,
+// and a plain Worker cancels a request that waits on network activity started by another.
+export class TrendioApp extends DurableObject {
+  startGo() {
+    if (!this.handle) {
+      const go = new globalThis.Go();
+      const upstream = this.env.TRENDIO_JUSTWATCH_URL;
+      go.env = upstream ? { TRENDIO_JUSTWATCH_URL: upstream } : {};
+      const module = new WebAssembly.Instance(trendioWasm, go.importObject);
+      const stopped = go.run(module);
+      // Keep the handler on this object, so a replacement object never reuses an old runtime.
+      const handle = globalThis.trendioHandle;
+      delete globalThis.trendioHandle;
+      this.handle = handle;
+      stopped.catch((error) => console.error("Trendio runtime stopped", error)).finally(() => {
+        if (this.handle === handle) this.handle = undefined;
+      });
+    }
+    return this.handle;
+  }
+
+  async fetch(request) {
     const body = await readForm(request);
     if (body === null) return new Response("Configuration form is too large.", { status: 413 });
 
     const requestHeaders = Object.fromEntries([...request.headers].map(([name, value]) => [name, [value]]));
     const profileStorage = (id, settings) => {
-      const profile = env.TRENDIO_PROFILES.getByName(id);
+      const profile = this.env.TRENDIO_PROFILES.getByName(id);
       return settings === null ? profile.load() : profile.save(settings);
     };
     return await new Promise((resolve) => {
-      startGo()(
-        request.method, request.url, JSON.stringify(requestHeaders), body, env.TRENDIO_ACCESS_KEY ?? null, profileStorage,
+      this.startGo()(
+        request.method, request.url, JSON.stringify(requestHeaders), body, this.env.TRENDIO_ACCESS_KEY ?? null, profileStorage,
         (status, headerJSON, text) => {
           const headers = new Headers();
           for (const [name, values] of Object.entries(JSON.parse(headerJSON))) {
@@ -67,5 +75,11 @@ export default {
         },
       );
     });
+  }
+}
+
+export default {
+  fetch(request, env) {
+    return env.TRENDIO_APP.getByName("main").fetch(request);
   },
 };

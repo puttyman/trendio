@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -174,6 +175,14 @@ type justWatch struct {
 	slots    chan struct{}
 	mu       sync.Mutex
 	resumeAt time.Time
+}
+
+// justWatchEndpoint lets the integration tests replace JustWatch with a local server.
+func justWatchEndpoint() string {
+	if endpoint := os.Getenv("TRENDIO_JUSTWATCH_URL"); endpoint != "" {
+		return endpoint
+	}
+	return "https://apis.justwatch.com/graphql"
 }
 
 func newJustWatch(endpoint string, client *http.Client) *justWatch {

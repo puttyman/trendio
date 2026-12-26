@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-const addonVersion = "0.5.1"
+const addonVersion = "0.5.2"
 
 const (
 	catalogPageSize     = 100

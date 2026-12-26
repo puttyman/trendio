@@ -20,7 +20,7 @@ func main() {
 		port = "7000"
 	}
 
-	source := newJustWatch("https://apis.justwatch.com/graphql", &http.Client{})
+	source := newJustWatch(justWatchEndpoint(), &http.Client{})
 	key, accessConfigured := os.LookupEnv("TRENDIO_ACCESS_KEY")
 	dataDir := os.Getenv("TRENDIO_DATA_DIR")
 	if dataDir == "" {

@@ -54,7 +54,7 @@ func callProfileStorage(ctx context.Context, id string, data any) (js.Value, err
 }
 
 func main() {
-	handler := newAddon(newJustWatch("https://apis.justwatch.com/graphql", &http.Client{}), workerProfiles{})
+	handler := newAddon(newJustWatch(justWatchEndpoint(), &http.Client{}), workerProfiles{})
 	handle := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		method, uri, headers, body := args[0].String(), args[1].String(), args[2].String(), args[3].String()
 		key, storage, resolve := args[4], args[5], args[6]
