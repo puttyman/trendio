@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const addonVersion = "0.6.0"
+const addonVersion = "0.7.0"
 
 const catalogPageSize = 100
 
@@ -151,8 +151,8 @@ func (c chartRequest) id() string {
 	if c.service.key != "" {
 		id += "-" + c.service.key
 	}
-	if c.ranking == "popular" {
-		id += "-popular"
+	if c.ranking != "trending" {
+		id += "-" + c.ranking
 	}
 	return id
 }
@@ -162,8 +162,10 @@ func (c chartRequest) name() string {
 	if c.service.key != "" {
 		name = c.service.name + " · " + name
 	}
-	if c.ranking == "popular" {
-		return name + " · Popular"
+	for _, ranking := range rankings {
+		if ranking.key == c.ranking && ranking.key != "trending" {
+			return name + " · " + ranking.label
+		}
 	}
 	if c.period.key != "daily" {
 		return name + " · " + c.period.label + " Trending"
@@ -206,7 +208,7 @@ func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) 
 		"id":            "com.puttyman.trendio",
 		"version":       addonVersion,
 		"name":          "Trendio",
-		"description":   "Your choice of regional JustWatch streaming charts.",
+		"description":   "Find what is trending, popular and highly rated on each streaming service. Data from JustWatch.",
 		"types":         types,
 		"catalogs":      catalogs,
 		"behaviorHints": map[string]bool{"configurable": true},

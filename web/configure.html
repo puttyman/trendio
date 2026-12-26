@@ -87,7 +87,7 @@
               <legend>Rankings</legend>
               <input type="hidden" name="ranking-selection" value="1">
               <div class="segments">
-                {{range .Rankings}}<label class="segment"><input name="ranking" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}>{{.Label}}</label>
+                {{range .Rankings}}<label class="segment"><input name="ranking" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}">{{.Label}}</label>
                 {{end}}
               </div>
             </fieldset>

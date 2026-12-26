@@ -90,7 +90,7 @@ var providerModes = []choice{
 	{"exclude", "All except the ones I pick"},
 }
 
-var rankings = []choice{{"trending", "Trending"}, {"popular", "Popular"}}
+var rankings = []choice{{"trending", "Trending"}, {"popular", "Popular"}, {"rated", "Highly rated"}}
 
 type provider struct {
 	key, name string
@@ -214,7 +214,7 @@ func (p *preferences) normalize() error {
 	}
 	for _, ranking := range p.Rankings {
 		if !hasChoice(rankings, ranking) {
-			return errors.New("Choose Trending or Popular from the list.")
+			return errors.New("Choose rankings from the list.")
 		}
 	}
 	for _, values := range []*[]string{&p.Countries, &p.Types, &p.Genres, &p.Providers, &p.Rankings} {

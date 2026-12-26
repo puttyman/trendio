@@ -65,13 +65,19 @@ query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $offers:
   }
 }`
 
-const popularQuery = `
-query TrendioPopular($country: Country!, $filter: TitleFilter!, $offers: OfferFilter!, $first: Int!, $after: String) {
-  popularTitles(country: $country, filter: $filter, first: $first, after: $after, sortBy: POPULAR) {
+// titlesQuery lists a service's whole catalog in a JustWatch sort order.
+func titlesQuery(sort string) string {
+	return `
+query TrendioTitles($country: Country!, $filter: TitleFilter!, $offers: OfferFilter!, $first: Int!, $after: String) {
+  popularTitles(country: $country, filter: $filter, first: $first, after: $after, sortBy: ` + sort + `) {
     pageInfo { endCursor hasNextPage }
     edges { ` + chartNodeFields + ` }
   }
 }`
+}
+
+// minimumVotes keeps barely rated titles out of Highly rated. A higher limit empties smaller services.
+const minimumVotes = 5000
 
 const titleQuery = `
 query TrendioTitle($country: Country!, $id: ID!) {
@@ -230,10 +236,15 @@ func (j *justWatch) chartPage(ctx context.Context, chart chartRequest, cursor st
 	}
 	var query string
 	filter := make(map[string]any)
-	if chart.ranking == "popular" {
-		query = popularQuery
+	switch chart.ranking {
+	case "popular":
+		query = titlesQuery("POPULAR")
 		filter["objectTypes"] = []string{format.objectType}
-	} else {
+	case "rated":
+		query = titlesQuery("IMDB_SCORE")
+		filter["objectTypes"] = []string{format.objectType}
+		filter["imdbVotes"] = map[string]int{"min": minimumVotes}
+	default:
 		query = chartQuery
 		filter["category"] = justWatchCategories[chart.period.key]
 		filter["objectType"] = format.objectType
@@ -252,7 +263,7 @@ func (j *justWatch) chartPage(ctx context.Context, chart chartRequest, cursor st
 	}
 
 	feed := data.StreamingCharts
-	if chart.ranking == "popular" {
+	if chart.ranking != "trending" {
 		feed = data.PopularTitles
 	}
 	if feed == nil {

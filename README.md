@@ -2,7 +2,7 @@
 
 # Trendio
 
-**See what’s trending on Netflix, Disney+, Prime Video and more, right inside Stremio.**
+**Find what’s worth watching on Netflix, Disney+, Prime Video and more, right inside Stremio.** Not only what’s trending, but what’s popular and highly rated too.
 
 Trendio is a self-hosted Stremio add-on that turns [JustWatch streaming charts](https://www.justwatch.com/au/streaming-charts) into catalogs you can browse in Discover. Follow the services you use, or see what’s popular on the ones you don’t subscribe to, in your country or someone else’s.
 
@@ -10,7 +10,7 @@ Trendio is a self-hosted Stremio add-on that turns [JustWatch streaming charts](
 
 - **A chart for each service.** Choose from 26 streaming services and stores, including Netflix, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Paramount+, Peacock, Discovery+ and Crunchyroll.
 - **15 countries.** Compare what people are watching in Australia, the US, the UK, India, Brazil and more.
-- **Trending or popular.** Follow daily, weekly or monthly trends for movies and TV series.
+- **Trending, popular or highly rated.** Follow daily, weekly or monthly trends for movies and TV series, or find the best rated titles on a service.
 - **Your filters.** Narrow charts by genre, or by subscription, free, or rent and buy.
 - **See it before you install.** The setup page lists the catalogs you’ll get as you choose, and you can edit them later without changing your install link.
 - **Free to host.** Run it with Docker or on the Cloudflare Workers Free plan.
@@ -111,12 +111,12 @@ If you installed with an older link that embeds all the settings, open **Configu
 | Setting | Options |
 | --- | --- |
 | Markets | Australia, United States, United Kingdom, Argentina, Brazil, Canada, Egypt, France, Germany, India, Italy, Mexico, Poland, Spain, and Türkiye |
-| Charts | Movies, TV series, or both. Choose **Trending**, **Popular**, or both. Trending has daily, weekly, and monthly periods. |
+| Charts | Movies, TV series, or both. Choose any of **Trending**, **Popular**, and **Highly rated**. Trending has daily, weekly, and monthly periods. |
 | Genres | Any genre by default, or titles matching at least one selected genre. |
 | Availability | Any availability, subscription or free, subscription only, free or ad-supported, or rent and buy. |
 | Services | Create a separate catalog for each chosen service, or combine services with an optional include or exclude filter. |
 
-With separate catalogs or a service selected in Discover, Trendio requests that service's own feed from JustWatch. **Trending** uses the streaming chart for the selected period. **Popular** uses JustWatch's popularity sort. In a combined catalog, excluding a service still allows titles with a matching offer from another service.
+With separate catalogs or a service selected in Discover, Trendio requests that service's own feed from JustWatch. **Trending** uses the streaming chart for the selected period. **Popular** uses JustWatch's popularity sort. **Highly rated** sorts by IMDb score, and leaves out titles with fewer than 5,000 votes so that a few enthusiastic ratings can't put an unknown title on top. In a combined catalog, excluding a service still allows titles with a matching offer from another service.
 
 ## Browse the charts
 
