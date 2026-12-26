@@ -12,56 +12,7 @@ import (
 	"strings"
 )
 
-type country struct {
-	code string
-	slug string
-	name string
-}
-
-type mediaType struct {
-	name       string
-	objectType string
-	nodePrefix string
-}
-
-var countries = []country{
-	{"AU", "au", "Australia"},
-	{"US", "us", "United States"},
-	{"GB", "uk", "United Kingdom"},
-}
-
-var mediaTypes = []mediaType{
-	{"movie", "MOVIE", "tm"},
-	{"series", "SHOW", "ts"},
-}
-
-type provider struct {
-	name      string
-	countries []string
-	packages  []string
-}
-
-var providers = []provider{
-	{"Netflix", nil, []string{"netflix", "netflixbasicwithads", "netflixkids"}},
-	{"Prime Video", nil, []string{"amazonprime", "amazonprimevideo", "amazonprimevideowithads"}},
-	{"Disney+", nil, []string{"disneyplus"}},
-	{"Apple TV", nil, []string{"appletvplus"}},
-	{"HBO Max", nil, []string{"max"}},
-	{"Paramount+", nil, []string{"paramountplus", "paramountplusbasicwithads", "paramountplusessential", "paramountpluspremium"}},
-	{"ABC iview", []string{"AU"}, []string{"iview"}},
-	{"BINGE", []string{"AU"}, []string{"binge"}},
-	{"SBS On Demand", []string{"AU"}, []string{"sbsondemand"}},
-	{"Stan", []string{"AU"}, []string{"stan"}},
-	{"Hulu", []string{"US"}, []string{"hulu"}},
-	{"Peacock", []string{"US"}, []string{"peacocktv", "peacocktvpremium"}},
-	{"Tubi", []string{"AU", "US", "GB"}, []string{"tubitv"}},
-	{"BBC iPlayer", []string{"GB"}, []string{"bbc"}},
-	{"Channel 4", []string{"GB"}, []string{"all4"}},
-	{"ITVX", []string{"GB"}, []string{"itv", "itvpremium"}},
-	{"NOW", []string{"GB"}, []string{"nowtv"}},
-}
-
-const addonVersion = "0.1.0"
+const addonVersion = "0.2.0"
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -92,10 +43,9 @@ type catalogManifest struct {
 }
 
 type catalog struct {
-	country   country
-	media     mediaType
-	providers map[string][]string
-	cache     chartCache
+	country country
+	media   mediaType
+	caches  []chartCache
 }
 
 type addon struct {
@@ -105,52 +55,32 @@ type addon struct {
 
 func newAddon(source *justWatch) http.Handler {
 	service := addon{source: source, catalogs: make(map[string]*catalog)}
-	var catalogs []catalogManifest
-	var types []string
 	for _, media := range mediaTypes {
-		types = append(types, media.name)
 		for _, country := range countries {
-			id := "trendy-" + country.slug + "-" + media.name
-			chart := &catalog{country: country, media: media, providers: make(map[string][]string)}
-			var options []string
-			for _, provider := range providers {
-				if provider.countries == nil || slices.Contains(provider.countries, country.code) {
-					chart.providers[provider.name] = provider.packages
-					options = append(options, provider.name)
-				}
+			service.catalogs[catalogID(country, media)] = &catalog{
+				country: country,
+				media:   media,
+				caches:  make([]chartCache, len(chartPeriods)),
 			}
-			service.catalogs[id] = chart
-			catalogs = append(catalogs, catalogManifest{
-				ID:   id,
-				Type: media.name,
-				Name: country.name + " · Trending",
-				Extra: []catalogExtra{
-					{Name: "genre", Options: options},
-					{Name: "skip"},
-				},
-			})
 		}
 	}
 
-	manifest := map[string]any{
-		"id":          "com.puttyman.trendy",
-		"version":     addonVersion,
-		"name":        "Trendy",
-		"description": "Daily JustWatch streaming charts for Australia, the United States and the United Kingdom.",
-		"types":       types,
-		"catalogs":    catalogs,
-		"resources": []any{
-			"catalog",
-			map[string]any{"name": "meta", "types": types, "idPrefixes": []string{"trendy:"}},
-		},
-	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /manifest.json", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, manifest)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/configure", http.StatusFound)
 	})
-	mux.HandleFunc("GET /catalog/{type}/{id}", service.serveCatalog)
-	mux.HandleFunc("GET /catalog/{type}/{id}/{extra}", service.serveCatalog)
-	mux.HandleFunc("GET /meta/{type}/{id}", service.serveMeta)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.Handle("GET /static/", http.StripPrefix("/static/", configureAssets()))
+	mux.HandleFunc("POST /configure", submitPreferences)
+	for _, prefix := range []string{"", "/c/{profile}"} {
+		mux.HandleFunc("GET "+prefix+"/configure", withPreferences(showPreferences))
+		mux.HandleFunc("GET "+prefix+"/manifest.json", withPreferences(serveManifest))
+		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}", withPreferences(service.serveCatalog))
+		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}/{extra}", withPreferences(service.serveCatalog))
+		mux.HandleFunc("GET "+prefix+"/meta/{type}/{id}", withPreferences(service.serveMeta))
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		if r.Method == http.MethodOptions {
@@ -163,7 +93,70 @@ func newAddon(source *justWatch) http.Handler {
 	})
 }
 
-func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request) {
+func catalogID(country country, media mediaType) string {
+	return "trendy-" + country.slug + "-" + media.name
+}
+
+func withPreferences(handler func(http.ResponseWriter, *http.Request, preferences)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		profile, err := parseProfile(r.PathValue("profile"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		handler(w, r, profile)
+	}
+}
+
+func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) {
+	var catalogs []catalogManifest
+	var types []string
+	for _, media := range mediaTypes {
+		if !slices.Contains(profile.Types, media.name) {
+			continue
+		}
+		types = append(types, media.name)
+		for _, country := range countries {
+			if !profile.allowsChart(country, media) {
+				continue
+			}
+			var extra []catalogExtra
+			var options []string
+			for _, service := range profile.providerOptions(country, r.PathValue("profile") != "") {
+				options = append(options, service.name)
+			}
+			if len(options) > 0 {
+				extra = append(extra, catalogExtra{Name: "genre", Options: options})
+			}
+			name := country.name + " · Trending"
+			if profile.Period != 0 {
+				name = country.name + " · " + chartPeriods[profile.Period].label + " Trending"
+			}
+			catalogs = append(catalogs, catalogManifest{
+				ID:    catalogID(country, media),
+				Type:  media.name,
+				Name:  name,
+				Extra: append(extra, catalogExtra{Name: "skip"}),
+			})
+		}
+	}
+	manifest := map[string]any{
+		"id":            "com.puttyman.trendy",
+		"version":       addonVersion,
+		"name":          "Trendy",
+		"description":   "Your choice of regional JustWatch streaming charts.",
+		"types":         types,
+		"catalogs":      catalogs,
+		"behaviorHints": map[string]bool{"configurable": true},
+		"resources": []any{
+			"catalog",
+			map[string]any{"name": "meta", "types": types, "idPrefixes": []string{"trendy:"}},
+		},
+	}
+	writeJSON(w, http.StatusOK, manifest)
+}
+
+func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile preferences) {
 	id, extra := r.PathValue("id"), r.PathValue("extra")
 	var valid bool
 	if extra == "" {
@@ -172,7 +165,7 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request) {
 		extra, valid = strings.CutSuffix(path.Base(r.URL.EscapedPath()), ".json")
 	}
 	chart, found := a.catalogs[id]
-	if !valid || !found || chart.media.name != r.PathValue("type") {
+	if !valid || !found || chart.media.name != r.PathValue("type") || !profile.allowsChart(chart.country, chart.media) {
 		writeError(w, http.StatusNotFound, "Unknown chart")
 		return
 	}
@@ -190,10 +183,15 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var packages []string
+	var discover provider
 	if name := args.Get("genre"); name != "" {
-		packages, found = chart.providers[name]
-		if !found {
+		for _, service := range profile.providerOptions(chart.country, r.PathValue("profile") != "") {
+			if service.name == name {
+				discover = service
+				break
+			}
+		}
+		if discover.key == "" {
 			writeError(w, http.StatusBadRequest, "Unknown provider")
 			return
 		}
@@ -201,17 +199,16 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]meta, 0, chartSize)
 	if skip < chartSize {
-		titles, err := chart.cache.get(r.Context(), func() ([]chartTitle, error) {
-			return a.source.chart(chart.country, chart.media)
+		titles, err := chart.caches[profile.Period].get(r.Context(), func() ([]chartTitle, error) {
+			return a.source.chart(chart.country, chart.media, chartPeriods[profile.Period])
 		})
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "JustWatch chart is temporarily unavailable")
 			return
 		}
+		matches := profile.filter(discover)
 		for _, title := range titles {
-			if len(packages) > 0 && !slices.ContainsFunc(packages, func(name string) bool {
-				return title.providers[name]
-			}) {
+			if !matches(title) {
 				continue
 			}
 			if skip > 0 {
@@ -225,10 +222,10 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string][]meta{"metas": results})
 }
 
-func (a addon) serveMeta(w http.ResponseWriter, r *http.Request) {
+func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) {
 	id, jsonPath := strings.CutSuffix(r.PathValue("id"), ".json")
 	slug, nodeID, hasRegion := strings.Cut(strings.TrimPrefix(id, "trendy:"), ":")
-	chart := a.catalogs["trendy-"+slug+"-"+r.PathValue("type")]
+	chart := a.catalogs[catalogID(country{slug: slug}, mediaType{name: r.PathValue("type")})]
 	if !jsonPath || !hasRegion || !strings.HasPrefix(id, "trendy:") || chart == nil ||
 		!justWatchID.MatchString(nodeID) || !strings.HasPrefix(nodeID, chart.media.nodePrefix) {
 		writeError(w, http.StatusNotFound, "Unknown title")

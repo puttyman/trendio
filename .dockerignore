@@ -1,0 +1,5 @@
+.git
+.github
+*.tar.gz
+*_test.go
+trendy

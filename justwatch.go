@@ -34,6 +34,7 @@ query TrendyChart($country: Country!, $filter: StreamingChartsFilter!, $first: I
           content(country: $country, language: en) {
             title
             originalReleaseYear
+            genres { shortName }
             posterUrl(profile: S332, format: JPG)
             externalIds { imdbId }
           }
@@ -47,6 +48,7 @@ query TrendyChart($country: Country!, $filter: StreamingChartsFilter!, $first: I
           content(country: $country, language: en) {
             title
             originalReleaseYear
+            genres { shortName }
             posterUrl(profile: S332, format: JPG)
             externalIds { imdbId }
           }
@@ -120,6 +122,7 @@ type titleNode struct {
 		ShortDescription    string
 		OriginalReleaseYear int
 		PosterURL           string
+		Genres              []struct{ ShortName string }
 		ExternalIDs         struct {
 			IMDbID string
 		}
@@ -133,11 +136,12 @@ type titleNode struct {
 }
 
 type chartTitle struct {
-	meta      meta
-	providers map[string]bool
+	meta   meta
+	genres []string
+	offers map[string]offerType
 }
 
-func (j *justWatch) chart(country country, media mediaType) ([]chartTitle, error) {
+func (j *justWatch) chart(country country, media mediaType, period chartPeriod) ([]chartTitle, error) {
 	var data struct {
 		StreamingCharts struct {
 			Edges []struct {
@@ -152,7 +156,7 @@ func (j *justWatch) chart(country country, media mediaType) ([]chartTitle, error
 		"country": country.code,
 		"first":   chartSize,
 		"filter": map[string]string{
-			"category":   "DAILY_POPULARITY_SAME_CONTENT_TYPE",
+			"category":   period.category,
 			"objectType": media.objectType,
 		},
 	}
@@ -182,14 +186,17 @@ func (j *justWatch) chart(country country, media mediaType) ([]chartTitle, error
 		}
 		seen[id] = true
 
-		providers := make(map[string]bool)
+		offers := make(map[string]offerType)
 		for _, offer := range node.Offers {
-			switch offer.MonetizationType {
-			case "FLATRATE", "FREE", "ADS", "FAST":
-				providers[offer.Package.TechnicalName] = true
+			if kind := offerKind(offer.MonetizationType); kind != 0 && offer.Package.TechnicalName != "" {
+				offers[offer.Package.TechnicalName] |= kind
 			}
 		}
-		titles = append(titles, chartTitle{node.metadata(media, id), providers})
+		genres := make([]string, 0, len(node.Content.Genres))
+		for _, genre := range node.Content.Genres {
+			genres = append(genres, genre.ShortName)
+		}
+		titles = append(titles, chartTitle{meta: node.metadata(media, id), genres: genres, offers: offers})
 	}
 	if len(titles) == 0 {
 		return nil, fmt.Errorf("JustWatch %s %s chart contained no usable titles", country.code, media.name)

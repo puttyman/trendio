@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141115">
+  <title>Configure Trendy for Stremio</title>
+  <link rel="icon" href="/static/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/web/configure.css">
+  <script src="/static/web/configure.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <a class="brand" href="/configure"><img src="/static/assets/icon.svg" width="42" height="42" alt="">Trendy</a>
+      <h1>Build your Stremio charts</h1>
+      <p>Follow the JustWatch charts for the countries, genres and streaming services you care about.</p>
+    </header>
+
+    {{if .Manifest}}
+    <section class="install panel" id="install" aria-labelledby="install-heading">
+      <h2 id="install-heading">Install in Stremio</h2>
+      <p>Open Stremio or paste this link into Addons → Add Addon. Use the same Stremio account on your TV.</p>
+      <div class="link-row">
+        <input id="manifest-url" type="text" aria-label="Manifest URL" value="{{.Manifest}}" readonly>
+        <button id="copy-url" class="button secondary" type="button" hidden>Copy link</button>
+      </div>
+      <div class="install-actions">
+        <a id="open-stremio" class="button" hidden>Open in Stremio</a>
+        <a class="text-link" href="{{.Manifest}}">View manifest</a>
+        <span id="copy-status" role="status"></span>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+
+    <form action="/configure" method="post">
+      <div class="layout">
+        <section class="panel" aria-labelledby="markets-heading">
+          <h2 id="markets-heading">Countries and charts</h2>
+          <fieldset>
+            <legend>Countries</legend>
+            <div class="checkbox-grid country-grid">
+              {{range .Countries}}<label class="checkbox"><input name="country" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+            </div>
+          </fieldset>
+          <div class="columns">
+            <fieldset>
+              <legend>Content</legend>
+              <div class="checkbox-grid">
+                {{range .Types}}<label class="checkbox"><input name="type" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+              </div>
+            </fieldset>
+            <label class="select-label">
+              Chart period
+              <select name="period">{{range .Periods}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="filters-heading">
+          <h2 id="filters-heading">What to show</h2>
+          <fieldset>
+            <legend>Genres</legend>
+            <p class="hint">Leave blank for all genres. A title can match any genre you select.</p>
+            <div class="checkbox-grid">
+              {{range .Genres}}<label class="checkbox"><input name="genre" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+            </div>
+          </fieldset>
+          <label class="select-label">
+            Availability
+            <select name="access">{{range .AccessModes}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+          </label>
+          <label class="select-label">
+            Streaming services
+            <select id="service-mode" name="service-mode" aria-controls="service-options">{{range .ProviderModes}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+          </label>
+          <fieldset id="service-options">
+            <legend>Services to filter</legend>
+            <p class="hint">A title stays in the chart if another offer matches your choices.</p>
+            <div class="checkbox-grid service-grid">
+              {{range .Providers}}<label class="checkbox"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> <span>{{.Label}}{{if .Region}} <small>{{.Region}}</small>{{end}}</span></label>{{end}}
+            </div>
+          </fieldset>
+        </section>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit">Generate install link</button>
+        <a class="text-link" href="/configure">Reset to defaults</a>
+      </div>
+    </form>
+    <footer>Chart data from <a class="text-link" href="https://www.justwatch.com/au/streaming-charts">JustWatch</a>.</footer>
+  </main>
+</body>
+</html>

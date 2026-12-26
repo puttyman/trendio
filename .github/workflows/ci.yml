@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -31,3 +33,47 @@ jobs:
       - run: go vet ./...
       - run: go test -race -cover ./...
       - run: go build -o "$RUNNER_TEMP/trendy" .
+      - name: Build and start the Docker image
+        run: docker compose up --build --wait --wait-timeout 60
+      - name: Test the install flow in Docker
+        run: |
+          base=http://127.0.0.1:7000
+          curl -fsS "$base/healthz"
+          curl -fsS "$base/configure" | grep -F 'Generate install link'
+          location="$(curl -fsS --data 'country=ca&type=series&period=0' --dump-header - --output /dev/null "$base/configure" |
+            tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
+          manifest="${location%/configure#install}/manifest.json"
+          curl -fsS "$base$manifest" | jq -e '.types == ["series"] and (.catalogs | map(.id) == ["trendy-ca-series"])'
+      - name: Save the tested Docker image
+        if: github.event_name != 'pull_request'
+        run: docker image save trendy:local | gzip > "$RUNNER_TEMP/trendy-linux-amd64.tar.gz"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: trendy-linux-amd64
+          path: ${{ runner.temp }}/trendy-linux-amd64.tar.gz
+          if-no-files-found: error
+      - name: Stop Docker Compose
+        if: always()
+        run: docker compose down
+
+  publish-image:
+    name: Publish Docker image
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: go-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Publish for AMD64 and ARM64
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --tag "$image:$GITHUB_REF_NAME" --tag "$image:latest" .
