@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-const addonVersion = "0.5.2"
+const addonVersion = "0.5.3"
 
 const (
 	catalogPageSize     = 100
@@ -177,7 +177,7 @@ func (c chartRequest) name() string {
 }
 
 func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) {
-	var catalogs []catalogManifest
+	catalogs := []catalogManifest{}
 	var types []string
 	configured := r.PathValue("profile") != ""
 	for _, media := range mediaTypes {

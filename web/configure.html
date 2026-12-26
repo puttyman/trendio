@@ -66,7 +66,7 @@
           <fieldset id="service-options">
             <legend class="visually-hidden">Services</legend>
             <div class="tiles">
-              {{range .Providers}}<label class="tile" data-service="{{.Value}}" data-countries="{{range $i, $code := .Countries}}{{if $i}} {{end}}{{$code}}{{end}}" data-offers="{{.Offers}}"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}"><span class="tile-name">{{.Label}}</span>{{if .Countries}}<small>{{range $i, $code := .Countries}}{{if $i}}, {{end}}{{$code}}{{end}}</small>{{end}}</label>
+              {{range .Providers}}<label class="tile" data-service="{{.Value}}" data-countries="{{range $i, $code := .Countries}}{{if $i}} {{end}}{{$code}}{{end}}" data-missing="{{range $i, $code := .Missing}}{{if $i}} {{end}}{{$code}}{{end}}" data-offers="{{.Offers}}"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}} data-label="{{.Label}}"><span class="tile-name">{{.Label}}</span>{{if .Countries}}<small>{{range $i, $code := .Countries}}{{if $i}}, {{end}}{{$code}}{{end}}</small>{{end}}</label>
               {{end}}
             </div>
             <p class="hint" id="hidden-services" hidden></p>

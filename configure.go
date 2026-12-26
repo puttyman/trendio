@@ -19,6 +19,7 @@ type formOption struct {
 	Value     string
 	Label     string
 	Countries []string
+	Missing   []string
 	Offers    offerType
 	Selected  bool
 }
@@ -70,7 +71,11 @@ func (a *addon) submitPreferences(w http.ResponseWriter, r *http.Request) {
 		}
 		prefix = "/access/" + access.key
 	}
-	if err := profile.normalize(); err != nil {
+	err = profile.normalize()
+	if err == nil {
+		err = profile.checkServices()
+	}
+	if err != nil {
 		renderPreferences(w, r, profile, "", err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -137,8 +142,11 @@ func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferenc
 		})
 	}
 	for _, provider := range providers {
+		if provider.retired() {
+			continue
+		}
 		data.Providers = append(data.Providers, formOption{
-			Value: provider.key, Label: provider.name, Countries: provider.countries, Offers: provider.offers,
+			Value: provider.key, Label: provider.name, Countries: provider.countries, Missing: missingServices[provider.key], Offers: provider.offers,
 			Selected: slices.Contains(profile.Providers, provider.key),
 		})
 	}

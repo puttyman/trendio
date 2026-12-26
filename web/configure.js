@@ -4,6 +4,7 @@ const tiles = [...setup.querySelectorAll(".tile")];
 
 function servedIn(tile, country) {
   const codes = tile.dataset.countries;
+  if (tile.dataset.missing.split(" ").includes(country.dataset.code)) return false;
   return codes === "" || codes.split(" ").includes(country.dataset.code);
 }
 

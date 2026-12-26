@@ -63,9 +63,10 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 func TestConfigureDescribesServiceAvailability(t *testing.T) {
 	page := requestAddon(newAddon(nil, nil), "/configure").Body.String()
 	for _, want := range []string{
-		`data-service="hulu" data-countries="US" data-offers="3"`,
-		`data-service="netflix" data-countries="" data-offers="3"`,
-		`data-service="itunes" data-countries="" data-offers="4"`,
+		`data-service="hulu" data-countries="US" data-missing="" data-offers="3"`,
+		`data-service="netflix" data-countries="" data-missing="" data-offers="3"`,
+		`data-service="itunes" data-countries="" data-missing="" data-offers="4"`,
+		`data-service="max" data-countries="" data-missing="CA EG IN" data-offers="3"`,
 		`name="country" type="checkbox" value="uk" checked data-code="GB"`,
 		`name="access" type="radio" value="rent"  data-offers="4"`,
 		`name="service-mode" type="radio" value="separate" checked`,
@@ -83,6 +84,8 @@ func TestConfigureRejectsInvalidPreferences(t *testing.T) {
 		{"type": {"movie"}, "country": {"XX"}, "period": {"0"}},
 		{"type": {"movie"}, "country": {"au"}, "period": {"4"}},
 		{"type": {"movie"}, "country": {"au"}, "period": {"0"}, "service-mode": {"exclude"}},
+		{"type": {"movie"}, "country": {"au"}, "period": {"0"}, "service-mode": {"separate"}, "provider": {"hulu"}},
+		{"type": {"movie"}, "country": {"pl"}, "period": {"0"}, "service-mode": {"separate"}, "provider": {"paramount"}},
 	} {
 		response := postConfiguration(handler, form)
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `role="alert"`) {
