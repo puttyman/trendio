@@ -54,7 +54,7 @@ docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 -v 
 
 ## Deploy on Cloudflare Workers Free
 
-The Worker compiles the same Go add-on to WebAssembly and uses a SQLite-backed Durable Object to keep each installation’s settings. Wrangler provisions the binding on deployment. Start with a Cloudflare account on Workers Free, Git, Go 1.22 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free Durable Objects](https://developers.cloudflare.com/workers/platform/pricing/#durable-objects)
+The Worker compiles the same Go add-on to WebAssembly and runs it in a Durable Object, so TV apps can load many catalogs at once. Other SQLite-backed Durable Objects keep each installation’s settings. Wrangler sets these up when you deploy. Start with a Cloudflare account on Workers Free, Git, Go 1.22 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free Durable Objects](https://developers.cloudflare.com/workers/platform/pricing/#durable-objects)
 
 ### Set up Wrangler
 
@@ -129,7 +129,7 @@ Trendio supplies discovery catalogs. Stremio uses IMDb IDs to match titles with 
 
 ## JustWatch data
 
-Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache of JustWatch pages, so scrolling reuses earlier results. Trendio fetches up to eight new upstream pages per catalog request and keeps at most two JustWatch requests in flight per instance. On a temporary failure, Trendio can serve cached pages for up to 24 hours from when they were fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a fresh Worker isolate needs JustWatch to respond before it can serve a chart.
+Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache of JustWatch pages, so scrolling reuses earlier results. Trendio fetches up to eight new upstream pages per catalog request and keeps at most two JustWatch requests in flight per instance. On a temporary failure, Trendio can serve cached pages for up to 24 hours from when they were fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a restarted Durable Object needs JustWatch to respond before it can serve a chart.
 
 The website’s GraphQL schema can change and access can be restricted. JustWatch offers a separate partner API for supported integrations. [JustWatch Partner API documentation](https://apis.justwatch.com/docs/api/)
 

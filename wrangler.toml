@@ -10,9 +10,17 @@ enabled = false
 name = "TRENDIO_PROFILES"
 class_name = "TrendioProfile"
 
+[[durable_objects.bindings]]
+name = "TRENDIO_APP"
+class_name = "TrendioApp"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["TrendioProfile"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TrendioApp"]
 
 [build]
 command = "sh cloudflare/build.sh"
