@@ -23,12 +23,8 @@ const (
 	sourceTimeout = 8 * time.Second
 )
 
-const chartQuery = `
-query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $first: Int!) {
-  streamingCharts(country: $country, filter: $filter, first: $first, after: "") {
-    edges {
-      streamingChartInfo { rank }
-      node {
+const chartNodeFields = `
+node {
         ... on Movie {
           id
           content(country: $country, language: en) {
@@ -57,8 +53,19 @@ query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $first: 
             package { technicalName }
           }
         }
-      }
-    }
+      }`
+
+const chartQuery = `
+query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $first: Int!) {
+  streamingCharts(country: $country, filter: $filter, first: $first, after: "") {
+    edges { streamingChartInfo { rank } ` + chartNodeFields + ` }
+  }
+}`
+
+const popularQuery = `
+query TrendioPopular($country: Country!, $filter: TitleFilter!, $first: Int!) {
+  popularTitles(country: $country, filter: $filter, first: $first, sortBy: POPULAR) {
+    edges { ` + chartNodeFields + ` }
   }
 }`
 
@@ -104,33 +111,51 @@ var justWatchCategories = map[string]string{
 	"monthly": "MONTHLY_POPULARITY_SAME_CONTENT_TYPE",
 }
 
+// Chart and popularity filters use JustWatch package short names.
+var justWatchPackageCodes = map[string][]string{
+	"netflix":   {"nfx", "nfa", "nfk"},
+	"prime":     {"amp", "prv"},
+	"disney":    {"dnp"},
+	"apple":     {"atp"},
+	"max":       {"mxx", "hbm"},
+	"paramount": {"pmp", "pba", "ppe", "ppp"},
+	"abc":       {"ivw"}, "binge": {"bng"}, "sbs": {"sbs"}, "stan": {"stn"},
+	"hulu": {"hlu"}, "peacock": {"pct", "pcp"}, "tubi": {"tbv"},
+	"discovery": {"dpu", "dpe"}, "crunchyroll": {"cru"},
+	"bbc": {"bbc"}, "channel4": {"al4"}, "itvx": {"itv", "itp"}, "now": {"ntv"},
+	"crave": {"crv", "cvl"}, "globoplay": {"gop"}, "hotstar": {"jhs"},
+	"mubi": {"mbi"}, "plex": {"plx"}, "itunes": {"itu"}, "amazon": {"amz"}, "google": {"ply"},
+}
+
 var justWatchProviderKeys = func() map[string]string {
 	aliases := map[string][]string{
-		"netflix":   {"netflix", "netflixbasicwithads", "netflixkids"},
-		"prime":     {"amazonprime", "amazonprimevideo", "amazonprimevideowithads", "amazonimdbtv"},
-		"disney":    {"disneyplus"},
-		"apple":     {"appletvplus"},
-		"max":       {"max", "hbomax"},
-		"paramount": {"paramountplus", "paramountplusbasicwithads", "paramountplusessential", "paramountpluspremium"},
-		"abc":       {"iview"},
-		"binge":     {"binge"},
-		"sbs":       {"sbsondemand"},
-		"stan":      {"stan"},
-		"hulu":      {"hulu"},
-		"peacock":   {"peacocktv", "peacocktvpremium"},
-		"tubi":      {"tubitv"},
-		"bbc":       {"bbc"},
-		"channel4":  {"all4"},
-		"itvx":      {"itv", "itvpremium"},
-		"now":       {"nowtv"},
-		"crave":     {"crave", "craveamazonchannel", "amazoncrave"},
-		"globoplay": {"globoplay"},
-		"hotstar":   {"hotstar", "jiohotstar"},
-		"mubi":      {"mubi"},
-		"plex":      {"plex"},
-		"itunes":    {"itunes"},
-		"amazon":    {"amazon"},
-		"google":    {"googleplaymovies"},
+		"netflix":     {"netflix", "netflixbasicwithads", "netflixkids"},
+		"prime":       {"amazonprime", "amazonprimevideo", "amazonprimevideowithads", "amazonimdbtv"},
+		"disney":      {"disneyplus"},
+		"apple":       {"appletvplus"},
+		"max":         {"max", "hbomax"},
+		"paramount":   {"paramountplus", "paramountplusbasicwithads", "paramountplusessential", "paramountpluspremium"},
+		"abc":         {"iview"},
+		"binge":       {"binge"},
+		"sbs":         {"sbsondemand"},
+		"stan":        {"stan"},
+		"hulu":        {"hulu"},
+		"peacock":     {"peacocktv", "peacocktvpremium"},
+		"discovery":   {"discoveryplusus", "discoverypluseurope"},
+		"crunchyroll": {"crunchyroll"},
+		"tubi":        {"tubitv"},
+		"bbc":         {"bbc"},
+		"channel4":    {"all4"},
+		"itvx":        {"itv", "itvpremium"},
+		"now":         {"nowtv"},
+		"crave":       {"crave", "craveamazonchannel", "amazoncrave"},
+		"globoplay":   {"globoplay"},
+		"hotstar":     {"hotstar", "jiohotstar"},
+		"mubi":        {"mubi"},
+		"plex":        {"plex"},
+		"itunes":      {"itunes"},
+		"amazon":      {"amazon"},
+		"google":      {"googleplaymovies"},
 	}
 	keys := make(map[string]string)
 	for key, packages := range aliases {
@@ -174,41 +199,58 @@ type titleNode struct {
 	}
 }
 
-func (j *justWatch) chart(ctx context.Context, country country, media mediaType, period chartPeriod) ([]chartTitle, error) {
+func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle, error) {
+	country, media := chart.country, chart.media
 	format := justWatchMedia[media.name]
-	var data struct {
-		StreamingCharts struct {
-			Edges []struct {
-				StreamingChartInfo struct {
-					Rank int
-				}
-				Node titleNode
-			}
+	type connection struct {
+		Edges []struct {
+			StreamingChartInfo struct{ Rank int }
+			Node               titleNode
 		}
 	}
-	variables := map[string]any{
-		"country": country.code,
-		"first":   chartSize,
-		"filter": map[string]string{
-			"category":   justWatchCategories[period.key],
-			"objectType": format.objectType,
-		},
+	var data struct {
+		StreamingCharts *connection
+		PopularTitles   *connection
 	}
-	if err := j.query(ctx, chartQuery, variables, &data); err != nil {
-		return nil, fmt.Errorf("JustWatch %s %s chart: %w", country.code, media.name, err)
+	var query string
+	filter := make(map[string]any)
+	if chart.ranking == "popular" {
+		query = popularQuery
+		filter["objectTypes"] = []string{format.objectType}
+	} else {
+		query = chartQuery
+		filter["category"] = justWatchCategories[chart.period.key]
+		filter["objectType"] = format.objectType
+	}
+	if chart.service.key != "" {
+		filter["packages"] = justWatchPackageCodes[chart.service.key]
+	}
+	variables := map[string]any{"country": country.code, "first": chartSize, "filter": filter}
+	if err := j.query(ctx, query, variables, &data); err != nil {
+		return nil, fmt.Errorf("JustWatch %s %s %s chart: %w", country.code, media.name, chart.ranking, err)
 	}
 
-	edges := data.StreamingCharts.Edges
-	sort.SliceStable(edges, func(i, k int) bool {
-		return edges[i].StreamingChartInfo.Rank < edges[k].StreamingChartInfo.Rank
-	})
+	feed := data.StreamingCharts
+	if chart.ranking == "popular" {
+		feed = data.PopularTitles
+	}
+	if feed == nil {
+		return nil, fmt.Errorf("JustWatch %s %s %s chart missing from response", country.code, media.name, chart.ranking)
+	}
+	edges := feed.Edges
+	if chart.ranking == "trending" {
+		sort.SliceStable(edges, func(i, k int) bool {
+			return edges[i].StreamingChartInfo.Rank < edges[k].StreamingChartInfo.Rank
+		})
+	}
+	edges = edges[:min(len(edges), chartSize)]
 	titles := make([]chartTitle, 0, len(edges))
 	seen := make(map[string]bool, len(edges))
 	for _, edge := range edges {
 		node := edge.Node
 		rank := edge.StreamingChartInfo.Rank
 		if node.Content.Title == "" || !justWatchID.MatchString(node.ID) ||
-			!strings.HasPrefix(node.ID, format.nodePrefix) || rank < 1 || rank > chartSize {
+			!strings.HasPrefix(node.ID, format.nodePrefix) || chart.ranking == "trending" && rank < 1 {
 			continue
 		}
 		id := node.Content.ExternalIDs.IMDbID
@@ -232,7 +274,7 @@ func (j *justWatch) chart(ctx context.Context, country country, media mediaType,
 		}
 		titles = append(titles, chartTitle{meta: node.metadata(media, id), genres: genres, offers: offers})
 	}
-	if len(titles) == 0 {
+	if len(titles) == 0 && len(edges) > 0 {
 		return nil, fmt.Errorf("JustWatch %s %s chart contained no usable titles", country.code, media.name)
 	}
 	return titles, nil

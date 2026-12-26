@@ -13,7 +13,7 @@ import (
 )
 
 func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
-	handler := newAddon(nil)
+	handler := newAddon(nil, nil)
 	page := requestAddon(handler, "/configure")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "United Kingdom") ||
 		!strings.Contains(page.Body.String(), "Argentina") || !strings.Contains(page.Body.String(), "Generate install link") {
@@ -61,7 +61,7 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 }
 
 func TestConfigureRejectsInvalidPreferences(t *testing.T) {
-	handler := newAddon(nil)
+	handler := newAddon(nil, nil)
 	for _, form := range []url.Values{
 		{"type": {"movie"}, "period": {"0"}},
 		{"type": {"movie"}, "country": {"XX"}, "period": {"0"}},
@@ -106,7 +106,7 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 		]}}}`)
 	}))
 	defer upstream.Close()
-	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
+	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
 	chart := "/catalog/movie/trendio-au-movie"
 
 	tests := []struct {

@@ -7,3 +7,8 @@ services:
     ports:
       - "${TRENDIO_BIND:-127.0.0.1}:${TRENDIO_PORT:-7000}:7000"
     restart: unless-stopped
+    volumes:
+      - trendio-data:/data
+
+volumes:
+  trendio-data:

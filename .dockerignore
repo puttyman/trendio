@@ -4,6 +4,7 @@
 .env*
 .wrangler
 cloudflare/.build
+data
 *.tar.gz
 *_test.go
 trendio

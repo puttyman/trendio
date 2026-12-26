@@ -12,7 +12,7 @@ import (
 )
 
 func TestManifest(t *testing.T) {
-	handler := newAddon(nil)
+	handler := newAddon(nil, nil)
 	response := requestAddon(handler, "/manifest.json")
 	if response.Code != http.StatusOK || response.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("manifest status = %d, headers = %v", response.Code, response.Header())
@@ -73,7 +73,7 @@ func TestCatalogRankAndProviderFilters(t *testing.T) {
 		]}}}`)
 	}))
 	defer upstream.Close()
-	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
+	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
 	base := "/catalog/movie/trendio-au-movie"
 	tests := []struct {
 		suffix string
@@ -139,7 +139,7 @@ func TestFallbackTitleWithoutLoadingChart(t *testing.T) {
 			"title":"Example Series","fullPath":"/uk/tv-series/example","shortDescription":"An example."}}}}`)
 	}))
 	defer upstream.Close()
-	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()))
+	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
 	response := requestAddon(handler, "/meta/series/trendio%3Auk%3Ats22.json")
 	if response.Code != http.StatusOK {
 		t.Fatalf("fallback title status = %d, body = %s", response.Code, response.Body)

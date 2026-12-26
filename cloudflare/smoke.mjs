@@ -46,7 +46,7 @@ try {
   });
   assert.equal(response.status, 303);
   const configurePath = response.headers.get("location");
-  assert.ok(configurePath.startsWith(mount + "/c/"));
+  assert.ok(configurePath.startsWith(mount + "/c/p_"));
   const setup = await fetch(base + configurePath);
   assert.ok((await setup.text()).includes(mount + "/static/web/configure.js"));
   assert.equal((await fetch(base + mount + "/static/web/configure.js")).status, 200);
@@ -58,7 +58,18 @@ try {
   const data = await manifest.json();
   assert.deepEqual(data.types, ["series"]);
   assert.deepEqual(data.catalogs.map((catalog) => catalog.id), ["trendio-ca-series"]);
-  console.log("Verified the private Worker configuration and manifest in workerd.");
+  response = await fetch(base + configurePath.replace("#install", ""), {
+    method: "POST",
+    body: new URLSearchParams({
+      ...fields, "service-mode": "separate", provider: "netflix", ranking: "popular",
+    }),
+    redirect: "manual",
+  });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), configurePath);
+  const refreshed = await (await fetch(base + manifestPath)).json();
+  assert.deepEqual(refreshed.catalogs.map((catalog) => catalog.id), ["trendio-ca-series-netflix-popular"]);
+  console.log("Verified that a private Worker profile keeps its manifest URL when its catalogs change.");
 } finally {
   worker.kill("SIGTERM");
 }

@@ -6,6 +6,14 @@ workers_dev = true
 [observability]
 enabled = false
 
+[[durable_objects.bindings]]
+name = "TRENDIO_PROFILES"
+class_name = "TrendioProfile"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TrendioProfile"]
+
 [build]
 command = "sh cloudflare/build.sh"
 watch_dir = ["web", "assets"]

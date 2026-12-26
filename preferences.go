@@ -84,10 +84,13 @@ var accessModes = []choice{
 }
 
 var providerModes = []choice{
+	{"separate", "Separate catalog for each selected service"},
 	{"", "Any service"},
 	{"include", "Only selected services"},
 	{"exclude", "Hide selected services"},
 }
+
+var rankings = []choice{{"trending", "Trending"}, {"popular", "Popular"}}
 
 type provider struct {
 	key, name string
@@ -108,6 +111,8 @@ var providers = []provider{
 	{"stan", "Stan", []string{"AU"}, streaming},
 	{"hulu", "Hulu", []string{"US"}, streaming},
 	{"peacock", "Peacock", []string{"US"}, streaming},
+	{"discovery", "Discovery+", []string{"US", "GB", "CA", "DE"}, streaming},
+	{"crunchyroll", "Crunchyroll", nil, streaming},
 	{"tubi", "Tubi", []string{"AU", "US", "GB", "CA", "MX"}, free},
 	{"bbc", "BBC iPlayer", []string{"GB"}, free},
 	{"channel4", "Channel 4", []string{"GB"}, streaming},
@@ -132,6 +137,14 @@ type preferences struct {
 	Access       string   `json:"access,omitempty"`
 	ProviderMode string   `json:"services,omitempty"`
 	Providers    []string `json:"providers,omitempty"`
+	Rankings     []string `json:"rankings,omitempty"`
+}
+
+func setupPreferences() preferences {
+	p := defaultPreferences()
+	p.ProviderMode = "separate"
+	p.Providers = []string{"netflix", "prime"}
+	return p
 }
 
 func defaultPreferences() preferences {
@@ -176,11 +189,28 @@ func (p *preferences) normalize() error {
 			return errors.New("Choose services from the list.")
 		}
 	}
-	for _, values := range []*[]string{&p.Countries, &p.Types, &p.Genres, &p.Providers} {
+	for _, ranking := range p.Rankings {
+		if !hasChoice(rankings, ranking) {
+			return errors.New("Choose Trending or Popular from the list.")
+		}
+	}
+	if p.ProviderMode == "separate" && !slices.ContainsFunc(countries, func(country country) bool {
+		return slices.Contains(p.Countries, country.slug) && len(p.providerOptions(country, true)) > 0
+	}) {
+		return errors.New("Choose a service that matches your countries and availability.")
+	}
+	for _, values := range []*[]string{&p.Countries, &p.Types, &p.Genres, &p.Providers, &p.Rankings} {
 		slices.Sort(*values)
 		*values = slices.Compact(*values)
 	}
 	return nil
+}
+
+func (p preferences) showsRanking(key string) bool {
+	if len(p.Rankings) == 0 {
+		return key == "trending"
+	}
+	return slices.Contains(p.Rankings, key)
 }
 
 func hasChoice(choices []choice, key string) bool {
@@ -208,7 +238,7 @@ func (p preferences) allowedOffers() offerType {
 
 func (p preferences) providerAllowed(selected bool) bool {
 	switch p.ProviderMode {
-	case "include":
+	case "include", "separate":
 		return selected
 	case "exclude":
 		return !selected

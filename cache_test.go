@@ -80,7 +80,7 @@ func TestJustWatchCooldownAcrossCountries(t *testing.T) {
 	}))
 	defer upstream.Close()
 	source := newJustWatch(upstream.URL, upstream.Client())
-	handler := newAddon(source)
+	handler := newAddon(source, nil)
 	for _, path := range []string{
 		"/catalog/movie/trendio-au-movie.json",
 		"/catalog/series/trendio-uk-series.json",

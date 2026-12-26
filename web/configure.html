@@ -20,7 +20,13 @@
     {{if .Manifest}}
     <section class="install panel" id="install" aria-labelledby="install-heading">
       <h2 id="install-heading">Install in Stremio</h2>
+      {{if .Saved}}
+      <p>Changes saved. The install link stays the same. Open it again in Stremio if your catalog list needs a refresh.</p>
+      {{else if .Legacy}}
+      <p>Generate a saved profile link once to edit this configuration in place on future visits.</p>
+      {{else}}
       <p>Open Stremio or paste this link into Addons → Add Addon. Use the same Stremio account on your TV.</p>
+      {{end}}
       <div class="link-row">
         <input id="manifest-url" type="text" aria-label="Manifest URL" value="{{.Manifest}}" readonly>
         <button id="copy-url" class="button secondary" type="button" hidden>Copy link</button>
@@ -35,7 +41,7 @@
 
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 
-    <form action="{{.BasePath}}/configure" method="post">
+    <form action="{{.FormPath}}" method="post">
       <div class="layout">
         <section class="panel" aria-labelledby="markets-heading">
           <h2 id="markets-heading">Countries and charts</h2>
@@ -53,10 +59,17 @@
               </div>
             </fieldset>
             <label class="select-label">
-              Chart period
+              Trending period
               <select name="period">{{range .Periods}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
             </label>
           </div>
+          <fieldset>
+            <legend>Rankings</legend>
+            <input type="hidden" name="ranking-selection" value="1">
+            <div class="checkbox-grid">
+              {{range .Rankings}}<label class="checkbox"><input name="ranking" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}}</label>{{end}}
+            </div>
+          </fieldset>
         </section>
 
         <section class="panel" aria-labelledby="filters-heading">
@@ -77,8 +90,8 @@
             <select id="service-mode" name="service-mode" aria-controls="service-options">{{range .ProviderModes}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}</select>
           </label>
           <fieldset id="service-options">
-            <legend>Services to filter</legend>
-            <p class="hint">A title stays in the chart if another offer matches your choices.</p>
+            <legend>Streaming services</legend>
+            <p class="hint">Choose which services your catalogs should show or filter.</p>
             <div class="checkbox-grid service-grid">
               {{range .Providers}}<label class="checkbox"><input name="provider" type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> <span>{{.Label}}{{if .Region}} <small>{{.Region}}</small>{{end}}</span></label>{{end}}
             </div>
@@ -95,7 +108,7 @@
       </div>
       {{end}}
       <div class="form-actions">
-        <button class="button" type="submit">Generate install link</button>
+        <button class="button" type="submit">{{if .Saved}}Save changes{{else}}Generate install link{{end}}</button>
         <a class="text-link" href="{{.BasePath}}/configure">Reset to defaults</a>
       </div>
     </form>

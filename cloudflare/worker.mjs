@@ -1,7 +1,18 @@
+import { DurableObject } from "cloudflare:workers";
 import "./.build/wasm_exec.js";
 import trendioWasm from "./.build/trendio.wasm";
 
 const maxFormBytes = 8192;
+
+export class TrendioProfile extends DurableObject {
+  async load() {
+    return (await this.ctx.storage.get("settings")) ?? null;
+  }
+
+  async save(settings) {
+    await this.ctx.storage.put("settings", settings);
+  }
+}
 
 function startGo() {
   if (typeof globalThis.trendioHandle !== "function") {
@@ -39,9 +50,13 @@ export default {
     if (body === null) return new Response("Configuration form is too large.", { status: 413 });
 
     const requestHeaders = Object.fromEntries([...request.headers].map(([name, value]) => [name, [value]]));
+    const profileStorage = (id, settings) => {
+      const profile = env.TRENDIO_PROFILES.getByName(id);
+      return settings === null ? profile.load() : profile.save(settings);
+    };
     return await new Promise((resolve) => {
       startGo()(
-        request.method, request.url, JSON.stringify(requestHeaders), body, env.TRENDIO_ACCESS_KEY ?? null,
+        request.method, request.url, JSON.stringify(requestHeaders), body, env.TRENDIO_ACCESS_KEY ?? null, profileStorage,
         (status, headerJSON, text) => {
           const headers = new Headers();
           for (const [name, values] of Object.entries(JSON.parse(headerJSON))) {

@@ -2,7 +2,7 @@
 
 # Trendio
 
-Trendio brings the JustWatch streaming charts into Stremio. Set up your own mix of countries, movies and TV series, and filter each chart by genre or where you can watch. Each catalog starts with the top 100 titles for that market, content type, and chart period. [JustWatch Streaming Charts](https://www.justwatch.com/au/streaming-charts)
+Stremio has its own trending catalogs. When you want to know what’s trending on a particular service in your country, it can be hard to compare streaming apps you don’t subscribe to. Trendio uses JustWatch to bring those service-specific charts into Stremio, including Netflix, Disney+, Hulu, HBO Max, Amazon Prime Video, Apple TV+, Paramount+, Peacock, Discovery+, and Crunchyroll. You can discover movies and TV series before deciding where to watch. Playback still depends on the provider and your access to it. [JustWatch Streaming Charts](https://www.justwatch.com/au/streaming-charts)
 
 ## Run with Docker
 
@@ -18,12 +18,12 @@ To build and run the image with Docker alone, use these commands from the reposi
 
 ```sh
 docker build -t trendio:local .
-docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 trendio:local
+docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 -v trendio-data:/data trendio:local
 ```
 
 Both examples expose Trendio on port 7000 on the Docker host's loopback interface. To use it on a TV or phone, point a reverse proxy at `127.0.0.1:7000` and give it a reachable HTTPS hostname, such as `trendio.example.com`. If your proxy shares a Docker network with the Trendio container, route to `trendio:7000` on that network. Open the hostname in a browser to reach the setup page. [Stremio add-on hosting requirements](https://github.com/Stremio/stremio-addon-sdk)
 
-With Compose, set `TRENDIO_PORT` to change the host port or `TRENDIO_BIND` to bind to a different host interface. For example, run `TRENDIO_PORT=7100 docker compose up -d` and update your proxy to use port 7100. Restarting the container clears the chart cache. Your installation settings are part of the URL, so the same install link still works.
+With Compose, set `TRENDIO_PORT` to change the host port or `TRENDIO_BIND` to bind to a different host interface. For example, run `TRENDIO_PORT=7100 docker compose up -d` and update your proxy to use port 7100. The `trendio-data` volume preserves saved profiles across restarts and upgrades. Set `TRENDIO_DATA_DIR` to use a different storage directory for a bare Go server.
 
 For a private Docker instance, set `TRENDIO_ACCESS_KEY` before running Compose. To persist the setting across shell sessions, put it in an owner-only `.env` file in the project directory. With plain Docker, pass the exported variable using `docker run -e TRENDIO_ACCESS_KEY ...`. The setup page stays visible and asks for the key before generating an install link.
 
@@ -34,12 +34,12 @@ To export the tested AMD64 image, use **Actions → CI → Run workflow** with *
 When the project publishes a GitHub release, its workflow publishes an AMD64 and ARM64 image to GHCR. Use the release tag instead of `latest` if you want to pin an upgrade. Private packages require GHCR authentication. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
 ```sh
-docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 ghcr.io/puttyman/trendio:latest
+docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 -v trendio-data:/data ghcr.io/puttyman/trendio:latest
 ```
 
 ## Deploy on Cloudflare Workers Free
 
-The Worker compiles the same Go add-on to WebAssembly and runs on Cloudflare’s Workers runtime. Start with a Cloudflare account on Workers Free, Git, Go 1.22 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/)
+The Worker compiles the same Go add-on to WebAssembly and uses a SQLite-backed Durable Object to keep each installation’s settings. Wrangler provisions the binding on deployment. Start with a Cloudflare account on Workers Free, Git, Go 1.22 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free Durable Objects](https://developers.cloudflare.com/workers/platform/pricing/#durable-objects)
 
 ### Set up Wrangler
 
@@ -85,31 +85,35 @@ Cloudflare applies Browser Integrity Check before requests reach any `workers.de
 2. Choose your settings and select **Generate install link**.
 3. Select **Open in Stremio** or **Copy link** and paste it in **Stremio → Addons → Add Addon**. If you install from another device, sign in to the same Stremio account on your TV. [Stremio add-on installation](https://docs.stremio-addons.net/addons/install)
 
-Use Stremio’s **Configure** action to reopen your choices and generate a new link. Install that link to apply changes to your catalogs. The default `/manifest.json` still offers Australian, US, and UK daily charts for movies and TV.
+### Edit an installed profile
+
+Open **Addons → Trendio → Configure** in Stremio, update your choices, and select **Save changes**. The manifest URL stays the same. If Stremio still shows the previous catalog list, use **Open in Stremio** or paste the same manifest URL into **Add Addon** to refresh it. The install link can also edit the profile, so keep it private.
+
+If you installed with an older link that embeds all the settings, open **Configure** and generate a saved profile link once. Use the saved link for future edits. The default `/manifest.json` still offers Australian, US, and UK daily charts for movies and TV.
 
 ### Choose your options
 
 | Setting | Options |
 | --- | --- |
 | Markets | Australia, United States, United Kingdom, Argentina, Brazil, Canada, Egypt, France, Germany, India, Italy, Mexico, Poland, Spain, and Türkiye |
-| Charts | Movies, TV series, or both. Daily, weekly, or monthly rankings. |
+| Charts | Movies, TV series, or both. Choose **Trending**, **Popular**, or both. Trending has daily, weekly, and monthly periods. |
 | Genres | Any genre by default, or titles matching at least one selected genre. |
 | Availability | Any availability, subscription or free, subscription only, free or ad-supported, or rent and buy. |
-| Services | Any service, only selected services, or hide selected services. The setup page lists common services and stores. |
+| Services | Create a separate catalog for each chosen service, or combine services with an optional include or exclude filter. |
 
-Trendio applies filters to the top 100 without changing their rank order. If you exclude a service, a title can still appear when another offer matches your settings. For example, to avoid subscriptions and rentals, choose **Free or with ads**. Service availability comes from JustWatch for the catalog's country.
+With separate catalogs, Trendio requests each selected service's feed from JustWatch and applies your filters to the first 100 results. **Trending** uses the streaming chart for the selected period. **Popular** uses JustWatch's popularity sort. In a combined catalog, excluding a service still allows titles with a matching offer from another service.
 
 ## Browse the charts
 
 1. Open **Discover** and select **Movies** or **Series**.
-2. In the catalog dropdown, pick one of your country charts, such as **Australia · Trending**.
-3. If available, use Stremio’s last dropdown to narrow the chart to a listed service.
+2. In the catalog dropdown, pick a chart such as **Netflix · Australia · Trending** or **Disney+ · Australia · Popular**.
+3. In a combined catalog, use Stremio’s last dropdown to narrow the chart to a listed service.
 
 Trendio supplies discovery catalogs. Stremio uses IMDb IDs to match titles with its existing metadata and playback sources. Titles without a JustWatch IMDb match open a basic details page with a link to their regional JustWatch listing. Provider availability and playback depend on your location and subscriptions.
 
 ## JustWatch data
 
-Trendio loads each country, content type, and period on demand. Everyone using the same instance shares an hourly cache for that chart, and their filters run locally against it. At most two JustWatch requests are in flight per instance. On a temporary failure, Trendio can serve the last good chart for up to 24 hours from when it was fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a fresh Worker isolate needs JustWatch to respond before it can serve a chart.
+Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache for matching charts. At most two JustWatch requests are in flight per instance. On a temporary failure, Trendio can serve the last good chart for up to 24 hours from when it was fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a fresh Worker isolate needs JustWatch to respond before it can serve a chart.
 
 The website’s GraphQL schema can change and access can be restricted. JustWatch offers a separate partner API for supported integrations. [JustWatch Partner API documentation](https://apis.justwatch.com/docs/api/)
 

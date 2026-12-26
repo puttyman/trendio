@@ -11,9 +11,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
-const addonVersion = "0.4.0"
+const addonVersion = "0.5.0"
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -46,22 +47,22 @@ type catalogManifest struct {
 type catalog struct {
 	country country
 	media   mediaType
-	caches  []chartCache
 }
 
 type addon struct {
 	source   chartSource
 	catalogs map[string]*catalog
+	profiles profileStore
+	cache    sync.Map
 }
 
-func newAddon(source chartSource) http.Handler {
-	service := addon{source: source, catalogs: make(map[string]*catalog)}
+func newAddon(source chartSource, profiles profileStore) http.Handler {
+	service := &addon{source: source, profiles: profiles, catalogs: make(map[string]*catalog)}
 	for _, media := range mediaTypes {
 		for _, country := range countries {
 			service.catalogs[catalogID(country, media)] = &catalog{
 				country: country,
 				media:   media,
-				caches:  make([]chartCache, len(chartPeriods)),
 			}
 		}
 	}
@@ -74,13 +75,14 @@ func newAddon(source chartSource) http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.Handle("GET /static/", http.StripPrefix("/static/", configureAssets()))
-	mux.HandleFunc("POST /configure", submitPreferences)
+	mux.HandleFunc("POST /configure", service.submitPreferences)
+	mux.HandleFunc("POST /c/{profile}/configure", service.submitPreferences)
 	for _, prefix := range []string{"", "/c/{profile}"} {
-		mux.HandleFunc("GET "+prefix+"/configure", withPreferences(showPreferences))
-		mux.HandleFunc("GET "+prefix+"/manifest.json", withPreferences(serveManifest))
-		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}", withPreferences(service.serveCatalog))
-		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}/{extra}", withPreferences(service.serveCatalog))
-		mux.HandleFunc("GET "+prefix+"/meta/{type}/{id}", withPreferences(service.serveMeta))
+		mux.HandleFunc("GET "+prefix+"/configure", service.withPreferences(showPreferences))
+		mux.HandleFunc("GET "+prefix+"/manifest.json", service.withPreferences(serveManifest))
+		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}", service.withPreferences(service.serveCatalog))
+		mux.HandleFunc("GET "+prefix+"/catalog/{type}/{id}/{extra}", service.withPreferences(service.serveCatalog))
+		mux.HandleFunc("GET "+prefix+"/meta/{type}/{id}", service.withPreferences(service.serveMeta))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -98,10 +100,20 @@ func catalogID(country country, media mediaType) string {
 	return "trendio-" + country.slug + "-" + media.name
 }
 
-func withPreferences(handler func(http.ResponseWriter, *http.Request, preferences)) http.HandlerFunc {
+func (a *addon) withPreferences(handler func(http.ResponseWriter, *http.Request, preferences)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		profile, err := parseProfile(r.PathValue("profile"))
+		token := r.PathValue("profile")
+		profile, err := profileFor(r.Context(), a.profiles, token)
+		if errors.Is(err, errProfileMissing) {
+			writeError(w, http.StatusNotFound, "Saved profile not found")
+			return
+		}
 		if err != nil {
+			if strings.HasPrefix(token, "p_") {
+				log.Printf("Reading saved preferences: %v", err)
+				writeError(w, http.StatusServiceUnavailable, "Saved profile is temporarily unavailable")
+				return
+			}
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -109,37 +121,85 @@ func withPreferences(handler func(http.ResponseWriter, *http.Request, preference
 	}
 }
 
+func (p preferences) variants(region country, media mediaType) []chartRequest {
+	if !p.allowsChart(region, media) {
+		return nil
+	}
+	services := []provider{{}}
+	if p.ProviderMode == "separate" {
+		services = p.providerOptions(region, true)
+	}
+	var variants []chartRequest
+	for _, service := range services {
+		for _, ranking := range rankings {
+			if !p.showsRanking(ranking.key) {
+				continue
+			}
+			request := chartRequest{country: region, media: media, service: service, ranking: ranking.key}
+			if ranking.key == "trending" {
+				request.period = chartPeriods[p.Period]
+			}
+			variants = append(variants, request)
+		}
+	}
+	return variants
+}
+
+func (c chartRequest) id() string {
+	id := catalogID(c.country, c.media)
+	if c.service.key != "" {
+		id += "-" + c.service.key
+	}
+	if c.ranking == "popular" {
+		id += "-popular"
+	}
+	return id
+}
+
+func (c chartRequest) name() string {
+	name := c.country.name
+	if c.service.key != "" {
+		name = c.service.name + " · " + name
+	}
+	if c.ranking == "popular" {
+		return name + " · Popular"
+	}
+	if c.period.key != "daily" {
+		return name + " · " + c.period.label + " Trending"
+	}
+	return name + " · Trending"
+}
+
 func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) {
 	var catalogs []catalogManifest
 	var types []string
+	configured := r.PathValue("profile") != ""
 	for _, media := range mediaTypes {
 		if !slices.Contains(profile.Types, media.name) {
 			continue
 		}
 		types = append(types, media.name)
 		for _, country := range countries {
-			if !profile.allowsChart(country, media) {
-				continue
+			for _, variant := range profile.variants(country, media) {
+				var extra []catalogExtra
+				if variant.service.key == "" {
+					var options []string
+					for _, service := range profile.providerOptions(country, configured) {
+						options = append(options, service.name)
+					}
+					if len(options) > 0 {
+						extra = append(extra, catalogExtra{Name: "genre", Options: options})
+					}
+				}
+				catalogs = append(catalogs, catalogManifest{
+					ID: variant.id(), Type: media.name, Name: variant.name(),
+					Extra: append(extra, catalogExtra{Name: "skip"}),
+				})
 			}
-			var extra []catalogExtra
-			var options []string
-			for _, service := range profile.providerOptions(country, r.PathValue("profile") != "") {
-				options = append(options, service.name)
-			}
-			if len(options) > 0 {
-				extra = append(extra, catalogExtra{Name: "genre", Options: options})
-			}
-			name := country.name + " · Trending"
-			if profile.Period != 0 {
-				name = country.name + " · " + chartPeriods[profile.Period].label + " Trending"
-			}
-			catalogs = append(catalogs, catalogManifest{
-				ID:    catalogID(country, media),
-				Type:  media.name,
-				Name:  name,
-				Extra: append(extra, catalogExtra{Name: "skip"}),
-			})
 		}
+	}
+	if configured && mountPath(r) == "" {
+		w.Header().Set("Cache-Control", "no-cache")
 	}
 	manifest := map[string]any{
 		"id":            "com.puttyman.trendio",
@@ -157,7 +217,7 @@ func serveManifest(w http.ResponseWriter, r *http.Request, profile preferences) 
 	writeJSON(w, http.StatusOK, manifest)
 }
 
-func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile preferences) {
+func (a *addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile preferences) {
 	id, extra := r.PathValue("id"), r.PathValue("extra")
 	var valid bool
 	if extra == "" {
@@ -165,8 +225,24 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 	} else {
 		extra, valid = strings.CutSuffix(path.Base(r.URL.EscapedPath()), ".json")
 	}
-	chart, found := a.catalogs[id]
-	if !valid || !found || chart.media.name != r.PathValue("type") || !profile.allowsChart(chart.country, chart.media) {
+	parts := strings.SplitN(id, "-", 4)
+	if !valid || len(parts) < 3 {
+		writeError(w, http.StatusNotFound, "Unknown chart")
+		return
+	}
+	chart := a.catalogs[strings.Join(parts[:3], "-")]
+	if chart == nil || chart.media.name != r.PathValue("type") {
+		writeError(w, http.StatusNotFound, "Unknown chart")
+		return
+	}
+	var request chartRequest
+	for _, variant := range profile.variants(chart.country, chart.media) {
+		if variant.id() == id {
+			request = variant
+			break
+		}
+	}
+	if request.ranking == "" {
 		writeError(w, http.StatusNotFound, "Unknown chart")
 		return
 	}
@@ -184,8 +260,8 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 			return
 		}
 	}
-	var discover provider
-	if name := args.Get("genre"); name != "" {
+	discover := request.service
+	if name := args.Get("genre"); name != "" && discover.key == "" {
 		for _, service := range profile.providerOptions(chart.country, r.PathValue("profile") != "") {
 			if service.name == name {
 				discover = service
@@ -200,8 +276,9 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 
 	results := make([]meta, 0, chartSize)
 	if skip < chartSize {
-		titles, err := chart.caches[profile.Period].get(r.Context(), func() ([]chartTitle, error) {
-			return a.source.chart(context.WithoutCancel(r.Context()), chart.country, chart.media, chartPeriods[profile.Period])
+		cache, _ := a.cache.LoadOrStore(id+":"+request.period.key, &chartCache{})
+		titles, err := cache.(*chartCache).get(r.Context(), func() ([]chartTitle, error) {
+			return a.source.chart(context.WithoutCancel(r.Context()), request)
 		})
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "Chart is temporarily unavailable")
@@ -220,12 +297,16 @@ func (a addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pref
 		}
 	}
 	if mountPath(r) == "" {
-		w.Header().Set("Cache-Control", "public, max-age=300")
+		if profileIDPattern.MatchString(r.PathValue("profile")) {
+			w.Header().Set("Cache-Control", "no-cache")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string][]meta{"metas": results})
 }
 
-func (a addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) {
+func (a *addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) {
 	id, jsonPath := strings.CutSuffix(r.PathValue("id"), ".json")
 	slug, nodeID, hasRegion := strings.Cut(strings.TrimPrefix(id, "trendio:"), ":")
 	chart := a.catalogs[catalogID(country{slug: slug}, mediaType{name: r.PathValue("type")})]

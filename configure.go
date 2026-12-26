@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -28,13 +29,15 @@ func configureAssets() http.Handler {
 
 func showPreferences(w http.ResponseWriter, r *http.Request, profile preferences) {
 	var manifest string
-	if r.PathValue("profile") != "" {
-		manifest = mountPath(r) + profile.path() + "/manifest.json"
+	if token := r.PathValue("profile"); token != "" {
+		manifest = mountPath(r) + "/c/" + token + "/manifest.json"
+	} else {
+		profile = setupPreferences()
 	}
 	renderPreferences(w, r, profile, manifest, "", http.StatusOK)
 }
 
-func submitPreferences(w http.ResponseWriter, r *http.Request) {
+func (a *addon) submitPreferences(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
 		renderPreferences(w, r, defaultPreferences(), "", "The submitted settings could not be read.", http.StatusBadRequest)
@@ -52,6 +55,11 @@ func submitPreferences(w http.ResponseWriter, r *http.Request) {
 		Access:       r.PostForm.Get("access"),
 		ProviderMode: r.PostForm.Get("service-mode"),
 		Providers:    r.PostForm["provider"],
+		Rankings:     r.PostForm["ranking"],
+	}
+	if r.PostForm.Get("ranking-selection") != "" && len(profile.Rankings) == 0 {
+		renderPreferences(w, r, profile, "", "Choose at least one ranking.", http.StatusBadRequest)
+		return
 	}
 	access := accessFromRequest(r)
 	prefix := access.mount
@@ -66,16 +74,32 @@ func submitPreferences(w http.ResponseWriter, r *http.Request) {
 		renderPreferences(w, r, profile, "", err.Error(), http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, prefix+profile.path()+"/configure#install", http.StatusSeeOther)
+	path, err := saveProfile(r.Context(), a.profiles, r.PathValue("profile"), profile)
+	if errors.Is(err, errProfileMissing) {
+		writeError(w, http.StatusNotFound, "Saved profile not found")
+		return
+	}
+	if err != nil {
+		log.Printf("Saving preferences: %v", err)
+		renderPreferences(w, r, profile, "", "Your settings could not be saved. Try again.", http.StatusServiceUnavailable)
+		return
+	}
+	http.Redirect(w, r, prefix+path+"/configure#install", http.StatusSeeOther)
 }
 
 func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferences, manifest, errorMessage string, status int) {
+	base := mountPath(r)
+	token := r.PathValue("profile")
 	data := struct {
-		Countries, Types, Periods, Genres, AccessModes, ProviderModes, Providers []formOption
-		BasePath, Manifest, Error                                                string
-		RequireKey                                                               bool
-	}{BasePath: mountPath(r), Manifest: manifest, Error: errorMessage,
-		RequireKey: mountPath(r) == "" && accessFromRequest(r).key != ""}
+		Countries, Types, Periods, Genres, AccessModes, ProviderModes, Providers, Rankings []formOption
+		BasePath, FormPath, Manifest, Error                                                string
+		RequireKey, Saved, Legacy                                                          bool
+	}{BasePath: base, FormPath: base + "/configure", Manifest: manifest, Error: errorMessage,
+		RequireKey: base == "" && accessFromRequest(r).key != "", Saved: profileIDPattern.MatchString(token)}
+	data.Legacy = token != "" && !data.Saved
+	if data.Saved {
+		data.FormPath = base + "/c/" + token + "/configure"
+	}
 	for _, country := range countries {
 		data.Countries = append(data.Countries, formOption{
 			Value: country.slug, Label: country.name, Selected: slices.Contains(profile.Countries, country.slug),
@@ -89,6 +113,11 @@ func renderPreferences(w http.ResponseWriter, r *http.Request, profile preferenc
 	for index, period := range chartPeriods {
 		data.Periods = append(data.Periods, formOption{
 			Value: strconv.Itoa(index), Label: period.label, Selected: profile.Period == index,
+		})
+	}
+	for _, ranking := range rankings {
+		data.Rankings = append(data.Rankings, formOption{
+			Value: ranking.key, Label: ranking.label, Selected: profile.showsRanking(ranking.key),
 		})
 	}
 	for _, genre := range genres {

@@ -8,7 +8,8 @@ import (
 
 type exampleSource struct{}
 
-func (exampleSource) chart(_ context.Context, country country, media mediaType, _ chartPeriod) ([]chartTitle, error) {
+func (exampleSource) chart(_ context.Context, request chartRequest) ([]chartTitle, error) {
+	country, media := request.country, request.media
 	return []chartTitle{{
 		meta:   meta{ID: "trendio:" + country.slug + ":example:one", Type: media.name, Name: "Example"},
 		genres: []string{"doc"},
@@ -24,7 +25,7 @@ func (exampleSource) title(_ context.Context, _ country, media mediaType, addonI
 }
 
 func TestAddonAcceptsAnAlternateSource(t *testing.T) {
-	handler := newAddon(exampleSource{})
+	handler := newAddon(exampleSource{}, nil)
 	profile := preferences{
 		Countries: []string{"au"}, Types: []string{"movie"}, Genres: []string{"doc"},
 		Access: "subscription", ProviderMode: "include", Providers: []string{"netflix"},
