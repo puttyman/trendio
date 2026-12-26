@@ -46,7 +46,7 @@ func TestCatalogRankAndProviderFilters(t *testing.T) {
 			Variables struct {
 				Country string
 				First   int
-				Filter  map[string]string
+				Filter  map[string]any
 			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
@@ -108,8 +108,8 @@ func TestCatalogRankAndProviderFilters(t *testing.T) {
 			}
 		})
 	}
-	if count := requests.Load(); count != 1 {
-		t.Fatalf("upstream requests = %d, want 1", count)
+	if count := requests.Load(); count != 3 {
+		t.Fatalf("upstream requests = %d, want one combined chart and two provider charts", count)
 	}
 	for path, want := range map[string]int{
 		base + "/skip=-1.json":                  http.StatusBadRequest,

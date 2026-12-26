@@ -101,19 +101,20 @@ If you installed with an older link that embeds all the settings, open **Configu
 | Availability | Any availability, subscription or free, subscription only, free or ad-supported, or rent and buy. |
 | Services | Create a separate catalog for each chosen service, or combine services with an optional include or exclude filter. |
 
-With separate catalogs, Trendio requests each selected service's feed from JustWatch and applies your filters to the first 100 results. **Trending** uses the streaming chart for the selected period. **Popular** uses JustWatch's popularity sort. In a combined catalog, excluding a service still allows titles with a matching offer from another service.
+With separate catalogs or a service selected in Discover, Trendio requests that service's own feed from JustWatch. **Trending** uses the streaming chart for the selected period. **Popular** uses JustWatch's popularity sort. In a combined catalog, excluding a service still allows titles with a matching offer from another service.
 
 ## Browse the charts
 
 1. Open **Discover** and select **Movies** or **Series**.
 2. In the catalog dropdown, pick a chart such as **Netflix · Australia · Trending** or **Disney+ · Australia · Popular**.
 3. In a combined catalog, use Stremio’s last dropdown to narrow the chart to a listed service.
+4. Scroll through **Discover** to load more results. Stremio requests up to 100 titles at a time. Trendio follows the JustWatch cursor as needed and applies filters before counting the titles to skip. A short last page can mean the feed has ended or the filters were too selective to fill a full page within the request budget. [Stremio catalog pagination](https://stremio.github.io/stremio-addon-sdk/api/requests/defineCatalogHandler.html)
 
 Trendio supplies discovery catalogs. Stremio uses IMDb IDs to match titles with its existing metadata and playback sources. Titles without a JustWatch IMDb match open a basic details page with a link to their regional JustWatch listing. Provider availability and playback depend on your location and subscriptions.
 
 ## JustWatch data
 
-Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache for matching charts. At most two JustWatch requests are in flight per instance. On a temporary failure, Trendio can serve the last good chart for up to 24 hours from when it was fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a fresh Worker isolate needs JustWatch to respond before it can serve a chart.
+Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache of JustWatch pages, so scrolling reuses earlier results. Trendio fetches up to eight new upstream pages per catalog request and keeps at most two JustWatch requests in flight per instance. On a temporary failure, Trendio can serve cached pages for up to 24 hours from when they were fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a fresh Worker isolate needs JustWatch to respond before it can serve a chart.
 
 The website’s GraphQL schema can change and access can be restricted. JustWatch offers a separate partner API for supported integrations. [JustWatch Partner API documentation](https://apis.justwatch.com/docs/api/)
 

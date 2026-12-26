@@ -15,18 +15,18 @@ func TestConcurrentRequestsShareChartLoad(t *testing.T) {
 	var cache chartCache
 	var loads atomic.Int32
 	release := make(chan struct{})
-	load := func() ([]chartTitle, error) {
+	load := func() (chartPage, error) {
 		loads.Add(1)
 		<-release
-		return []chartTitle{{meta: meta{ID: "tt101"}}}, nil
+		return chartPage{titles: []chartTitle{{meta: meta{ID: "tt101"}}}}, nil
 	}
 	var callers sync.WaitGroup
 	for range 8 {
 		callers.Add(1)
 		go func() {
 			defer callers.Done()
-			titles, err := cache.get(context.Background(), load)
-			if err != nil || len(titles) != 1 || titles[0].meta.ID != "tt101" {
+			titles, err := cache.get(context.Background(), func() bool { return true }, load)
+			if err != nil || len(titles.titles) != 1 || titles.titles[0].meta.ID != "tt101" {
 				t.Errorf("unexpected chart: %v, %v", titles, err)
 			}
 		}()
@@ -41,15 +41,15 @@ func TestConcurrentRequestsShareChartLoad(t *testing.T) {
 func TestStaleChartSurvivesUpstreamFailure(t *testing.T) {
 	now := time.Now()
 	cache := chartCache{
-		titles:    []chartTitle{{meta: meta{ID: "tt101"}}},
+		page:      cachedChartPage{chartPage: chartPage{titles: []chartTitle{{meta: meta{ID: "tt101"}}}}},
 		expires:   now.Add(time.Hour),
 		refreshAt: now.Add(-time.Hour),
 	}
 	serviceError := errors.New("upstream unavailable")
-	load := func() ([]chartTitle, error) { return nil, serviceError }
+	load := func() (chartPage, error) { return chartPage{}, serviceError }
 
-	titles, err := cache.get(context.Background(), load)
-	if err != nil || len(titles) != 1 || titles[0].meta.ID != "tt101" {
+	titles, err := cache.get(context.Background(), func() bool { return true }, load)
+	if err != nil || len(titles.titles) != 1 || titles.titles[0].meta.ID != "tt101" {
 		t.Fatalf("expected stale chart during refresh: %v, %v", titles, err)
 	}
 	cache.mu.Lock()
@@ -59,14 +59,14 @@ func TestStaleChartSurvivesUpstreamFailure(t *testing.T) {
 		<-refresh
 	}
 
-	titles, err = cache.get(context.Background(), load)
-	if err != nil || len(titles) != 1 {
+	titles, err = cache.get(context.Background(), func() bool { return true }, load)
+	if err != nil || len(titles.titles) != 1 {
 		t.Fatalf("expected stale chart after refresh failure: %v, %v", titles, err)
 	}
 	cache.mu.Lock()
 	cache.expires = now.Add(-time.Second)
 	cache.mu.Unlock()
-	if _, err = cache.get(context.Background(), load); !errors.Is(err, serviceError) {
+	if _, err = cache.get(context.Background(), func() bool { return true }, load); !errors.Is(err, serviceError) {
 		t.Fatalf("expired chart returned %v, want %v", err, serviceError)
 	}
 }

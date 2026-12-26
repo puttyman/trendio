@@ -8,13 +8,13 @@ import (
 
 type exampleSource struct{}
 
-func (exampleSource) chart(_ context.Context, request chartRequest) ([]chartTitle, error) {
+func (exampleSource) chartPage(_ context.Context, request chartRequest, _ string) (chartPage, error) {
 	country, media := request.country, request.media
-	return []chartTitle{{
+	return chartPage{titles: []chartTitle{{
 		meta:   meta{ID: "trendio:" + country.slug + ":example:one", Type: media.name, Name: "Example"},
 		genres: []string{"doc"},
 		offers: map[string]offerType{"netflix": subscription},
-	}}, nil
+	}}}, nil
 }
 
 func (exampleSource) title(_ context.Context, _ country, media mediaType, addonID, sourceID string) (meta, error) {

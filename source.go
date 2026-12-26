@@ -11,8 +11,13 @@ var errTitleGone = errors.New("no source title found")
 // chartSource maps an upstream catalog to Trendio's shared genres, service keys,
 // offer types, and Stremio metadata. Titles are returned in the source's rank order.
 type chartSource interface {
-	chart(ctx context.Context, chart chartRequest) ([]chartTitle, error)
+	chartPage(ctx context.Context, chart chartRequest, cursor string) (chartPage, error)
 	title(ctx context.Context, region country, media mediaType, addonID, sourceID string) (meta, error)
+}
+
+type chartPage struct {
+	titles []chartTitle
+	next   string
 }
 
 type chartRequest struct {

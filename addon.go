@@ -14,7 +14,12 @@ import (
 	"sync"
 )
 
-const addonVersion = "0.5.0"
+const addonVersion = "0.5.1"
+
+const (
+	catalogPageSize     = 100
+	maxCatalogPageLoads = 8
+)
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -274,27 +279,12 @@ func (a *addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pre
 		}
 	}
 
-	results := make([]meta, 0, chartSize)
-	if skip < chartSize {
-		cache, _ := a.cache.LoadOrStore(id+":"+request.period.key, &chartCache{})
-		titles, err := cache.(*chartCache).get(r.Context(), func() ([]chartTitle, error) {
-			return a.source.chart(context.WithoutCancel(r.Context()), request)
-		})
-		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "Chart is temporarily unavailable")
-			return
-		}
-		matches := profile.filter(discover)
-		for _, title := range titles {
-			if !matches(title) {
-				continue
-			}
-			if skip > 0 {
-				skip--
-				continue
-			}
-			results = append(results, title.meta)
-		}
+	// The provider dropdown and the dedicated provider catalog use the same feed.
+	request.service = discover
+	results, err := a.catalogPage(r.Context(), request, skip, profile.filter(discover))
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "Chart is temporarily unavailable")
+		return
 	}
 	if mountPath(r) == "" {
 		if profileIDPattern.MatchString(r.PathValue("profile")) {
@@ -304,6 +294,52 @@ func (a *addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pre
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string][]meta{"metas": results})
+}
+
+func (a *addon) catalogPage(ctx context.Context, request chartRequest, skip int, matches func(chartTitle) bool) ([]meta, error) {
+	first, _ := a.cache.LoadOrStore(request.id()+":"+request.period.key, &chartCache{})
+	cache := first.(*chartCache)
+	results := make([]meta, 0, catalogPageSize)
+	seen := make(map[string]bool)
+	cursors := make(map[string]bool)
+	cursor := ""
+	budget := maxCatalogPageLoads
+	allowLoad := func() bool {
+		if budget == 0 {
+			return false
+		}
+		budget--
+		return true
+	}
+	for cache != nil && !cursors[cursor] {
+		cursors[cursor] = true
+		current := cursor
+		page, err := cache.get(ctx, allowLoad, func() (chartPage, error) {
+			return a.source.chartPage(context.WithoutCancel(ctx), request, current)
+		})
+		if err != nil {
+			if len(results) > 0 || errors.Is(err, errChartPageBudget) {
+				return results, nil
+			}
+			return nil, err
+		}
+		for _, title := range page.titles {
+			if seen[title.meta.ID] || !matches(title) {
+				continue
+			}
+			seen[title.meta.ID] = true
+			if skip > 0 {
+				skip--
+				continue
+			}
+			results = append(results, title.meta)
+			if len(results) == catalogPageSize {
+				return results, nil
+			}
+		}
+		cache, cursor = page.following, page.next
+	}
+	return results, nil
 }
 
 func (a *addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences) {

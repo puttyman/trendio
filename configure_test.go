@@ -85,13 +85,19 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 	loads := make(map[string]int)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
-			Variables struct{ Filter map[string]string }
+			Variables struct {
+				Filter struct {
+					Category string
+					Packages []string
+				}
+			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Errorf("chart request: %v", err)
 		}
 		mu.Lock()
-		loads[payload.Variables.Filter["category"]]++
+		filter := payload.Variables.Filter
+		loads[filter.Category+":"+strings.Join(filter.Packages, ",")]++
 		mu.Unlock()
 		fmt.Fprint(w, `{"data":{"streamingCharts":{"edges":[
 			{"streamingChartInfo":{"rank":1},"node":{"id":"tm1","content":{"title":"One","genres":[{"shortName":"act"}]},
@@ -142,8 +148,9 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(loads) != 2 || loads[justWatchCategories["daily"]] != 1 || loads[justWatchCategories["weekly"]] != 1 {
-		t.Fatalf("expected one shared chart request per period, got %v", loads)
+	if len(loads) != 3 || loads[justWatchCategories["daily"]+":"] != 1 ||
+		loads[justWatchCategories["daily"]+":itu"] != 1 || loads[justWatchCategories["weekly"]+":"] != 1 {
+		t.Fatalf("expected one shared request per period and provider, got %v", loads)
 	}
 }
 

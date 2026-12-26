@@ -9,7 +9,7 @@ import (
 
 func TestPublicSetupRequiresAccessKeyToInstall(t *testing.T) {
 	key := strings.Repeat("a", 64)
-	handler := protectAddon(newAddon(nil, nil), key, true)
+	handler := protectAddon(newAddon(exampleSource{}, nil), key, true)
 	setup := requestAddon(handler, "/configure")
 	if setup.Code != http.StatusOK || !strings.Contains(setup.Body.String(), `name="access-key"`) ||
 		strings.Contains(setup.Body.String(), key) {

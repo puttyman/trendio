@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	chartSize     = 100
-	justWatchURL  = "https://www.justwatch.com"
-	posterHost    = "https://images.justwatch.com"
-	sourceTimeout = 8 * time.Second
+	justWatchPageSize = 100
+	justWatchURL      = "https://www.justwatch.com"
+	posterHost        = "https://images.justwatch.com"
+	sourceTimeout     = 8 * time.Second
 )
 
 const chartNodeFields = `
@@ -34,7 +34,7 @@ node {
             posterUrl(profile: S332, format: JPG)
             externalIds { imdbId }
           }
-          offers(country: $country, platform: WEB, filter: { preAffiliate: true }) {
+          offers(country: $country, platform: WEB, filter: $offers) {
             monetizationType
             package { technicalName }
           }
@@ -48,7 +48,7 @@ node {
             posterUrl(profile: S332, format: JPG)
             externalIds { imdbId }
           }
-          offers(country: $country, platform: WEB, filter: { preAffiliate: true }) {
+          offers(country: $country, platform: WEB, filter: $offers) {
             monetizationType
             package { technicalName }
           }
@@ -56,15 +56,17 @@ node {
       }`
 
 const chartQuery = `
-query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $first: Int!) {
-  streamingCharts(country: $country, filter: $filter, first: $first, after: "") {
+query TrendioChart($country: Country!, $filter: StreamingChartsFilter!, $offers: OfferFilter!, $first: Int!, $after: String) {
+  streamingCharts(country: $country, filter: $filter, first: $first, after: $after) {
+    pageInfo { endCursor hasNextPage }
     edges { streamingChartInfo { rank } ` + chartNodeFields + ` }
   }
 }`
 
 const popularQuery = `
-query TrendioPopular($country: Country!, $filter: TitleFilter!, $first: Int!) {
-  popularTitles(country: $country, filter: $filter, first: $first, sortBy: POPULAR) {
+query TrendioPopular($country: Country!, $filter: TitleFilter!, $offers: OfferFilter!, $first: Int!, $after: String) {
+  popularTitles(country: $country, filter: $filter, first: $first, after: $after, sortBy: POPULAR) {
+    pageInfo { endCursor hasNextPage }
     edges { ` + chartNodeFields + ` }
   }
 }`
@@ -199,10 +201,14 @@ type titleNode struct {
 	}
 }
 
-func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle, error) {
+func (j *justWatch) chartPage(ctx context.Context, chart chartRequest, cursor string) (chartPage, error) {
 	country, media := chart.country, chart.media
 	format := justWatchMedia[media.name]
 	type connection struct {
+		PageInfo struct {
+			EndCursor   string
+			HasNextPage bool
+		}
 		Edges []struct {
 			StreamingChartInfo struct{ Rank int }
 			Node               titleNode
@@ -222,12 +228,17 @@ func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle
 		filter["category"] = justWatchCategories[chart.period.key]
 		filter["objectType"] = format.objectType
 	}
-	if chart.service.key != "" {
-		filter["packages"] = justWatchPackageCodes[chart.service.key]
+	offerFilter := map[string]any{"preAffiliate": true}
+	if packages := justWatchPackageCodes[chart.service.key]; len(packages) > 0 {
+		filter["packages"] = packages
+		offerFilter["packages"] = packages
 	}
-	variables := map[string]any{"country": country.code, "first": chartSize, "filter": filter}
+	variables := map[string]any{
+		"country": country.code, "first": justWatchPageSize, "after": cursor,
+		"filter": filter, "offers": offerFilter,
+	}
 	if err := j.query(ctx, query, variables, &data); err != nil {
-		return nil, fmt.Errorf("JustWatch %s %s %s chart: %w", country.code, media.name, chart.ranking, err)
+		return chartPage{}, fmt.Errorf("JustWatch %s %s %s chart: %w", country.code, media.name, chart.ranking, err)
 	}
 
 	feed := data.StreamingCharts
@@ -235,7 +246,7 @@ func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle
 		feed = data.PopularTitles
 	}
 	if feed == nil {
-		return nil, fmt.Errorf("JustWatch %s %s %s chart missing from response", country.code, media.name, chart.ranking)
+		return chartPage{}, fmt.Errorf("JustWatch %s %s %s chart missing from response", country.code, media.name, chart.ranking)
 	}
 	edges := feed.Edges
 	if chart.ranking == "trending" {
@@ -243,9 +254,7 @@ func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle
 			return edges[i].StreamingChartInfo.Rank < edges[k].StreamingChartInfo.Rank
 		})
 	}
-	edges = edges[:min(len(edges), chartSize)]
 	titles := make([]chartTitle, 0, len(edges))
-	seen := make(map[string]bool, len(edges))
 	for _, edge := range edges {
 		node := edge.Node
 		rank := edge.StreamingChartInfo.Rank
@@ -257,11 +266,6 @@ func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle
 		if !imdbID.MatchString(id) {
 			id = "trendio:" + country.slug + ":" + node.ID
 		}
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-
 		offers := make(map[string]offerType)
 		for _, offer := range node.Offers {
 			if kind := offerKind(offer.MonetizationType); kind != 0 && offer.Package.TechnicalName != "" {
@@ -274,10 +278,11 @@ func (j *justWatch) chart(ctx context.Context, chart chartRequest) ([]chartTitle
 		}
 		titles = append(titles, chartTitle{meta: node.metadata(media, id), genres: genres, offers: offers})
 	}
-	if len(titles) == 0 && len(edges) > 0 {
-		return nil, fmt.Errorf("JustWatch %s %s chart contained no usable titles", country.code, media.name)
+	page := chartPage{titles: titles}
+	if feed.PageInfo.HasNextPage {
+		page.next = feed.PageInfo.EndCursor
 	}
-	return titles, nil
+	return page, nil
 }
 
 func (j *justWatch) title(ctx context.Context, country country, media mediaType, id, nodeID string) (meta, error) {

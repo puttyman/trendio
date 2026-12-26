@@ -17,32 +17,44 @@ const (
 
 type chartCache struct {
 	mu        sync.Mutex
-	titles    []chartTitle
+	page      cachedChartPage
 	expires   time.Time
 	refreshAt time.Time
 	refresh   chan struct{}
 	err       error
 }
 
-func (c *chartCache) get(ctx context.Context, load func() ([]chartTitle, error)) ([]chartTitle, error) {
+type cachedChartPage struct {
+	chartPage
+	following *chartCache
+}
+
+var errChartPageBudget = errors.New("chart page fetch budget reached")
+
+func (c *chartCache) get(ctx context.Context, allowLoad func() bool, load func() (chartPage, error)) (cachedChartPage, error) {
 	c.mu.Lock()
 	now := time.Now()
 	if c.refresh == nil && !now.Before(c.refreshAt) {
-		c.refresh = make(chan struct{})
-		go c.update(load)
+		if allowLoad() {
+			c.refresh = make(chan struct{})
+			go c.update(load)
+		} else if !now.Before(c.expires) {
+			c.mu.Unlock()
+			return cachedChartPage{}, errChartPageBudget
+		}
 	}
 	// A Worker request must stay open while a refresh uses its network context.
 	if c.refresh == nil || runtime.GOOS != "js" && now.Before(c.expires) {
-		titles, err := c.snapshot(now)
+		page, err := c.snapshot(now)
 		c.mu.Unlock()
-		return titles, err
+		return page, err
 	}
 	done := c.refresh
 	c.mu.Unlock()
 
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return cachedChartPage{}, ctx.Err()
 	case <-done:
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -51,22 +63,26 @@ func (c *chartCache) get(ctx context.Context, load func() ([]chartTitle, error))
 }
 
 // The caller holds c.mu. Treat published chart slices as read-only.
-func (c *chartCache) snapshot(now time.Time) ([]chartTitle, error) {
+func (c *chartCache) snapshot(now time.Time) (cachedChartPage, error) {
 	if now.Before(c.expires) {
-		return c.titles, nil
+		return c.page, nil
 	}
-	return nil, c.err
+	return cachedChartPage{}, c.err
 }
 
-func (c *chartCache) update(load func() ([]chartTitle, error)) {
-	titles, err := load()
+func (c *chartCache) update(load func() (chartPage, error)) {
+	page, err := load()
 	now := time.Now()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.err = err
 	if err == nil {
-		c.titles = titles
+		c.page = cachedChartPage{chartPage: page}
+		if page.next != "" {
+			// A continuation belongs to this snapshot and its cursor.
+			c.page.following = &chartCache{}
+		}
 		c.expires = now.Add(maxChartAge)
 		c.refreshAt = now.Add(chartTTL)
 	} else {
