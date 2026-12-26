@@ -2,7 +2,9 @@ FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
-COPY go.mod *.go ./
+COPY go.mod go.sum ./
+RUN go mod download
+COPY *.go ./
 COPY assets ./assets
 COPY web ./web
 RUN mkdir -p /out/data && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \

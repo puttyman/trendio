@@ -13,7 +13,7 @@ import (
 )
 
 func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
-	handler := newAddon(nil, nil)
+	handler := newTestAddon(t, nil, nil)
 	page := requestAddon(handler, "/configure")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "United Kingdom") ||
 		!strings.Contains(page.Body.String(), "Argentina") || !strings.Contains(page.Body.String(), "Generate install link") {
@@ -61,7 +61,7 @@ func TestConfigureGeneratesReopenableInstallLink(t *testing.T) {
 }
 
 func TestConfigureDescribesServiceAvailability(t *testing.T) {
-	page := requestAddon(newAddon(nil, nil), "/configure").Body.String()
+	page := requestAddon(newTestAddon(t, nil, nil), "/configure").Body.String()
 	for _, want := range []string{
 		`data-service="hulu" data-countries="US" data-missing="" data-offers="3"`,
 		`data-service="netflix" data-countries="" data-missing="" data-offers="3"`,
@@ -78,7 +78,7 @@ func TestConfigureDescribesServiceAvailability(t *testing.T) {
 }
 
 func TestConfigureRejectsInvalidPreferences(t *testing.T) {
-	handler := newAddon(nil, nil)
+	handler := newTestAddon(t, nil, nil)
 	for _, form := range []url.Values{
 		{"type": {"movie"}, "period": {"0"}},
 		{"type": {"movie"}, "country": {"XX"}, "period": {"0"}},
@@ -131,7 +131,7 @@ func TestConfiguredCatalogFiltersSharedChart(t *testing.T) {
 		]}}}`)
 	}))
 	defer upstream.Close()
-	handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
+	handler := newTestAddon(t, newJustWatch(upstream.URL, upstream.Client()), nil)
 	chart := "/catalog/movie/trendio-au-movie"
 
 	tests := []struct {

@@ -1,6 +1,6 @@
 # Trendio as an aggregator: design and plan
 
-Status: **approved 2026-12-27**, with separate rows for each source. Phase 1 is on the `worker-durable-object` branch.
+Status: **approved 2026-12-27**, with separate rows for each source. Phase 1 shipped in 0.5.2. Phase 2 is on the `chart-database` branch.
 
 ## Aim of the project
 
@@ -109,16 +109,18 @@ startup / timer / first request ──> refresher ──> JustWatch, Simkl, Netf
 - `feeds`: one row per chart (source, country, type, ranking, period, service), when it was last requested, last refreshed, next due, and the last error.
 - `pages`: one row per page of up to 100 titles, stored as JSON. This keeps row writes low.
 - `sources`: pause-until time per source.
-- `title_ids`: matches from a source's title to an IMDb ID.
+- `title_ids`: matches from a source's title to an IMDb ID. Added with the first source that needs it.
+- `details`: details for titles without an IMDb ID.
 
 **Refreshing**
 
 - `TRENDIO_REFRESH_INTERVAL`, default `24h`, minimum `1h`. Netflix is checked at most daily, since its data is weekly.
 - On startup, refresh only charts older than the interval, so restarts do not cause extra scraping. A Worker has no startup, so its first request sets the alarm.
-- Saving a profile queues its charts. Charts not requested for 14 days stop refreshing.
+- Saving a profile queues its charts. Saved profiles queue up to 50 charts. Charts not requested for 14 days are deleted.
 - A request for a chart we have never stored fetches its first page immediately, then queues the rest. Every other request reads only the database.
 - Each refresh stores up to 5 pages (500 titles). A profile with 24 charts is about 120 requests a day.
 - A new snapshot replaces the old one only when complete. If a refresh fails, the last good chart is served for up to 30 days.
+- Housekeeping runs after each refresh. It deletes titles that left their charts, unused charts, data too old to serve and old title details, then shrinks the file.
 - Cloudflare Free allows 50 outgoing requests per run, so the alarm does up to 40 and reschedules itself.
 
 **Compatibility.** Existing install links, saved profiles and catalog IDs keep working. New sources use new catalog IDs and are off until selected in setup.

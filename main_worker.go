@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"syscall/js"
+	"time"
 )
 
 type workerProfiles struct{}
@@ -53,8 +55,63 @@ func callProfileStorage(ctx context.Context, id string, data any) (js.Value, err
 	return reply.value, reply.err
 }
 
+// durableDatabase is the SQLite database of the Durable Object that runs Trendio.
+type durableDatabase struct{ run js.Value }
+
+func (d durableDatabase) query(statement string, args ...any) ([][]any, error) {
+	reply := d.run.Invoke(statement, js.ValueOf(append([]any{}, args...)))
+	if message := reply.Get("error"); !message.IsUndefined() {
+		return nil, errors.New(message.String())
+	}
+	rows := reply.Get("rows")
+	result := make([][]any, rows.Length())
+	for i := range result {
+		row := rows.Index(i)
+		result[i] = make([]any, row.Length())
+		for column := range result[i] {
+			switch value := row.Index(column); value.Type() {
+			case js.TypeNumber:
+				result[i][column] = int64(value.Float())
+			case js.TypeString:
+				result[i][column] = value.String()
+			}
+		}
+	}
+	return result, nil
+}
+
+// Durable Objects reclaim free space themselves.
+func (durableDatabase) compact() error { return nil }
+
+// Workers Free allows 50 outgoing requests per run. The alarm continues with the rest.
+const alarmRequestLimit = 40
+
 func main() {
-	handler := newAddon(newJustWatch(justWatchEndpoint(), &http.Client{}), workerProfiles{})
+	host := js.Global().Get("trendioHost")
+	library, err := newLibrary(newJustWatch(justWatchEndpoint(), &http.Client{}), durableDatabase{host.Get("query")}, refreshInterval())
+	if err != nil {
+		log.Fatalf("Opening the database: %v", err)
+	}
+	setAlarm := host.Get("setAlarm")
+	schedule := func(next time.Time) {
+		if !next.IsZero() {
+			setAlarm.Invoke(next.UnixMilli())
+		}
+	}
+	library.wake = func() { schedule(time.Now()) }
+	if _, next, err := library.schedule(); err == nil {
+		schedule(next)
+	}
+	refresh := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		resolve := args[0]
+		go func() {
+			schedule(library.refreshDue(context.Background(), alarmRequestLimit))
+			resolve.Invoke()
+		}()
+		return nil
+	})
+	js.Global().Set("trendioRefresh", refresh)
+	handler := newAddon(library, workerProfiles{})
 	handle := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		method, uri, headers, body := args[0].String(), args[1].String(), args[2].String(), args[3].String()
 		key, storage, resolve := args[4], args[5], args[6]

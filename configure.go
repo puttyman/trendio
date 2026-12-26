@@ -89,6 +89,9 @@ func (a *addon) submitPreferences(w http.ResponseWriter, r *http.Request) {
 		renderPreferences(w, r, profile, "", "Your settings could not be saved. Try again.", http.StatusServiceUnavailable)
 		return
 	}
+	if err := a.library.queueProfile(profile); err != nil {
+		log.Printf("Queueing charts: %v", err) // They still load when first requested.
+	}
 	http.Redirect(w, r, prefix+path+"/configure#install", http.StatusSeeOther)
 }
 

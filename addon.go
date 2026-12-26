@@ -11,15 +11,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 )
 
-const addonVersion = "0.5.3"
+const addonVersion = "0.6.0"
 
-const (
-	catalogPageSize     = 100
-	maxCatalogPageLoads = 8
-)
+const catalogPageSize = 100
 
 type meta struct {
 	ID          string     `json:"id"`
@@ -55,14 +51,13 @@ type catalog struct {
 }
 
 type addon struct {
-	source   chartSource
+	library  *library
 	catalogs map[string]*catalog
 	profiles profileStore
-	cache    sync.Map
 }
 
-func newAddon(source chartSource, profiles profileStore) http.Handler {
-	service := &addon{source: source, profiles: profiles, catalogs: make(map[string]*catalog)}
+func newAddon(library *library, profiles profileStore) http.Handler {
+	service := &addon{library: library, profiles: profiles, catalogs: make(map[string]*catalog)}
 	for _, media := range mediaTypes {
 		for _, country := range countries {
 			service.catalogs[catalogID(country, media)] = &catalog{
@@ -284,6 +279,7 @@ func (a *addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pre
 	request.service = discover
 	results, err := a.catalogPage(r.Context(), request, skip, profile.filter(discover))
 	if err != nil {
+		log.Printf("Serving %s: %v", request.key(), err)
 		writeError(w, http.StatusServiceUnavailable, "Chart is temporarily unavailable")
 		return
 	}
@@ -298,47 +294,25 @@ func (a *addon) serveCatalog(w http.ResponseWriter, r *http.Request, profile pre
 }
 
 func (a *addon) catalogPage(ctx context.Context, request chartRequest, skip int, matches func(chartTitle) bool) ([]meta, error) {
-	first, _ := a.cache.LoadOrStore(request.id()+":"+request.period.key, &chartCache{})
-	cache := first.(*chartCache)
+	titles, err := a.library.chart(ctx, request)
+	if err != nil {
+		return nil, err
+	}
 	results := make([]meta, 0, catalogPageSize)
 	seen := make(map[string]bool)
-	cursors := make(map[string]bool)
-	cursor := ""
-	budget := maxCatalogPageLoads
-	allowLoad := func() bool {
-		if budget == 0 {
-			return false
+	for _, title := range titles {
+		if seen[title.meta.ID] || !matches(title) {
+			continue
 		}
-		budget--
-		return true
-	}
-	for cache != nil && !cursors[cursor] {
-		cursors[cursor] = true
-		current := cursor
-		page, err := cache.get(ctx, allowLoad, func() (chartPage, error) {
-			return a.source.chartPage(context.WithoutCancel(ctx), request, current)
-		})
-		if err != nil {
-			if len(results) > 0 || errors.Is(err, errChartPageBudget) {
-				return results, nil
-			}
-			return nil, err
+		seen[title.meta.ID] = true
+		if skip > 0 {
+			skip--
+			continue
 		}
-		for _, title := range page.titles {
-			if seen[title.meta.ID] || !matches(title) {
-				continue
-			}
-			seen[title.meta.ID] = true
-			if skip > 0 {
-				skip--
-				continue
-			}
-			results = append(results, title.meta)
-			if len(results) == catalogPageSize {
-				return results, nil
-			}
+		results = append(results, title.meta)
+		if len(results) == catalogPageSize {
+			break
 		}
-		cache, cursor = page.following, page.next
 	}
 	return results, nil
 }
@@ -352,7 +326,7 @@ func (a *addon) serveMeta(w http.ResponseWriter, r *http.Request, _ preferences)
 		return
 	}
 
-	title, err := a.source.title(r.Context(), chart.country, chart.media, id, nodeID)
+	title, err := a.library.title(r.Context(), chart.country, chart.media, id, nodeID)
 	if errors.Is(err, errTitleGone) {
 		writeError(w, http.StatusNotFound, "Unknown title")
 		return

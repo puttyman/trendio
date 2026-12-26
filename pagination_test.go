@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestCatalogContinuesJustWatchWhenStremioRequestsMore(t *testing.T) {
+func TestCatalogScrollsThroughStoredJustWatchPages(t *testing.T) {
 	for _, ranking := range []string{"trending", "popular"} {
 		t.Run(ranking, func(t *testing.T) {
 			var requests atomic.Int32
@@ -80,7 +81,8 @@ func TestCatalogContinuesJustWatchWhenStremioRequestsMore(t *testing.T) {
 				}}})
 			}))
 			defer upstream.Close()
-			handler := newAddon(newJustWatch(upstream.URL, upstream.Client()), nil)
+			charts := openTestLibrary(t, ":memory:", newJustWatch(upstream.URL, upstream.Client()), nil)
+			handler := newAddon(charts, nil)
 			profile := preferences{
 				Countries: []string{"au"}, Types: []string{"movie"}, Genres: []string{"act"}, Rankings: []string{ranking},
 			}
@@ -95,15 +97,19 @@ func TestCatalogContinuesJustWatchWhenStremioRequestsMore(t *testing.T) {
 				}
 			}
 			for _, test := range []struct {
-				suffix string
-				ids    []string
-				loads  int32
+				suffix  string
+				ids     []string
+				loads   int32
+				refresh bool
 			}{
-				{"/genre=Netflix.json", expected[:100], 2},
-				{"/genre=Netflix&skip=100.json", expected[100:], 3},
-				{"/genre=Netflix&skip=200.json", []string{}, 3},
-				{"/genre=Netflix.json", expected[:100], 3},
+				{"/genre=Netflix.json", expected[:64], 1, false},
+				{"/genre=Netflix.json", expected[:100], 4, true},
+				{"/genre=Netflix&skip=100.json", expected[100:], 4, false},
+				{"/genre=Netflix&skip=200.json", []string{}, 4, false},
 			} {
+				if test.refresh {
+					charts.refreshDue(context.Background(), 0)
+				}
 				response := requestAddon(handler, base+test.suffix)
 				if response.Code != http.StatusOK {
 					t.Fatalf("%s: status = %d, body = %s", test.suffix, response.Code, response.Body)

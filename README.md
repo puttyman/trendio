@@ -54,7 +54,7 @@ docker run -d --name trendio --restart unless-stopped -p 127.0.0.1:7000:7000 -v 
 
 ## Deploy on Cloudflare Workers Free
 
-The Worker compiles the same Go add-on to WebAssembly and runs it in a Durable Object, so TV apps can load many catalogs at once. Other SQLite-backed Durable Objects keep each installation’s settings. Wrangler sets these up when you deploy. Start with a Cloudflare account on Workers Free, Git, Go 1.22 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free Durable Objects](https://developers.cloudflare.com/workers/platform/pricing/#durable-objects)
+The Worker compiles the same Go add-on to WebAssembly and runs it in a Durable Object, so TV apps can load many catalogs at once. Other SQLite-backed Durable Objects keep each installation’s settings. Wrangler sets these up when you deploy. Start with a Cloudflare account on Workers Free, Git, Go 1.26 or newer, and Node.js 24 with npm. [Wrangler setup](https://developers.cloudflare.com/workers/wrangler/install-and-update/) · [Workers Free Durable Objects](https://developers.cloudflare.com/workers/platform/pricing/#durable-objects)
 
 ### Set up Wrangler
 
@@ -129,7 +129,28 @@ Trendio supplies discovery catalogs. Stremio uses IMDb IDs to match titles with 
 
 ## JustWatch data
 
-Trendio loads each country, content type, ranking, and service on demand. Users on the same instance share an hourly cache of JustWatch pages, so scrolling reuses earlier results. Trendio fetches up to eight new upstream pages per catalog request and keeps at most two JustWatch requests in flight per instance. On a temporary failure, Trendio can serve cached pages for up to 24 hours from when they were fetched. It pauses requests across all charts after a block or rate limit, using `Retry-After` when present. A newly started server or a restarted Durable Object needs JustWatch to respond before it can serve a chart.
+Trendio keeps charts in a SQLite database and answers Stremio from there. It contacts JustWatch only in these cases:
+
+- **On a schedule.** Charts in use are refreshed every 24 hours, up to 500 titles each.
+- **On startup,** for charts that came due while Trendio was off. A restart does not repeat recent work.
+- **The first time a chart is used.** Its first 100 titles load immediately and the rest follow in the background. Saving a profile also loads up to 50 of its charts ahead of time.
+
+If a refresh fails, Trendio keeps serving the last good chart for up to 30 days. It spaces out background requests and pauses after a block or rate limit, using `Retry-After` when present, even across restarts.
+
+Set `TRENDIO_REFRESH_INTERVAL` to change the schedule, for example `12h`. The minimum is `1h`. With Docker, set it before `docker compose up` or pass it with `docker run -e`. On Cloudflare, add it to `wrangler.toml` and deploy again:
+
+```toml
+[vars]
+TRENDIO_REFRESH_INTERVAL = "12h"
+```
+
+### Storage and housekeeping
+
+Docker and the Go server store charts in `trendio.db`, next to the saved profiles in the data directory. On Cloudflare, they are in the Durable Object’s own SQLite database, and its alarm runs the schedule.
+
+After each refresh, Trendio deletes titles that have left their charts, charts nobody has opened for 14 days, and data too old to serve, then shrinks the file. A deleted chart loads again if someone opens it.
+
+To back up a Docker installation, stop the container and copy the `trendio-data` volume. The database can be rebuilt, but the `p_*.json` profile files cannot.
 
 The website’s GraphQL schema can change and access can be restricted. JustWatch offers a separate partner API for supported integrations. [JustWatch Partner API documentation](https://apis.justwatch.com/docs/api/)
 
@@ -139,7 +160,7 @@ The Go server and Worker use the same `chartSource` interface. An adapter suppli
 
 ## Development and merge checks
 
-With Go 1.22 or newer, run `go run .` and open `http://127.0.0.1:7000/configure`.
+With Go 1.26 or newer, run `go run .` and open `http://127.0.0.1:7000/configure`.
 
 ```sh
 gofmt -l .
