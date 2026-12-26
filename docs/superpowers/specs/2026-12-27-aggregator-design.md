@@ -125,7 +125,7 @@ startup / timer / first request ──> refresher ──> JustWatch, Simkl, Netf
 
 ## Plan
 
-Each phase can ship by itself. Write the failing test first in each.
+Each phase can ship by itself. Write the failing test first in each. Every new source ships with offline tests for broken replies, and a `TestLive<Source>` check in the daily **Source checks** workflow.
 
 1. **Fix the hang.** Add a `TrendioApp` Durable Object in `cloudflare/worker.mjs` that runs the Go handler, forward all requests to it, and add its binding and `v2` migration to `wrangler.toml`. Extend `cloudflare/smoke.mjs` to request 8 catalogs at once from a mock JustWatch, twice, and require every one to load. This needs a configurable upstream URL for tests.
    *Done when* that test fails on today's code and passes on the new code.

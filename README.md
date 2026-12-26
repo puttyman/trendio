@@ -8,7 +8,7 @@ Trendio is a self-hosted Stremio add-on that turns [JustWatch streaming charts](
 
 ![Trendio’s setup page, with countries and streaming services to choose from and a live list of the Stremio catalogs they create](docs/screenshot.png)
 
-- **A chart for each service.** Choose from 27 streaming services and stores, including Netflix, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Paramount+, Peacock, Discovery+ and Crunchyroll.
+- **A chart for each service.** Choose from 26 streaming services and stores, including Netflix, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Paramount+, Peacock, Discovery+ and Crunchyroll.
 - **15 countries.** Compare what people are watching in Australia, the US, the UK, India, Brazil and more.
 - **Trending or popular.** Follow daily, weekly or monthly trends for movies and TV series.
 - **Your filters.** Narrow charts by genre, or by subscription, free, or rent and buy.
@@ -148,7 +148,19 @@ go test -race -cover ./...
 go build ./...
 ```
 
-The tests use a local mock of JustWatch to verify installation settings, catalog routing, rank order, filters, title details, and cache behavior. GitHub Actions runs formatting, vet, race tests, and a build for pushes and pull requests targeting `main`. It also tests the installation flow in Docker and checks private installation links in Cloudflare’s local Workers runtime.
+The tests use a local mock of JustWatch to verify installation settings, catalog routing, rank order, filters, title details, and cache behavior. GitHub Actions runs formatting, vet, race tests, and a build for pushes and pull requests targeting `main`. It also tests the installation flow in Docker. In Cloudflare’s local Workers runtime, it checks private installation links and loads 16 catalogs at once.
+
+### Check the live sources
+
+Normal tests never call a real site, so they can’t tell when one changes. The **Source checks** workflow does that every day, with one job per source. It uses Trendio’s own code to load charts, follow pages, open a title, and confirm that every service offered in setup has titles in each of its countries. If a source fails twice in a row, the workflow opens a GitHub issue with the details, and closes it when the check passes again.
+
+You can start it from **Actions → Source checks → Run workflow**, or run a check on your computer. It takes under a minute and makes about 25 slow, spaced requests.
+
+```sh
+go test -tags live -count=1 -v -run '^TestLiveJustWatch$' .
+```
+
+To cover a new source, add a test named `TestLive<Source>` and add `<Source>` to the list in `.github/workflows/source-checks.yml`. GitHub runs scheduled workflows only from the default branch, and pauses them in public repositories after 60 days without activity.
 
 After **Go checks** has passed in GitHub Actions, a repository admin can protect `main` under **Settings → Branches**. Require pull requests and the **Go checks** status from GitHub Actions, and enable **Require branches to be up to date before merging**. GitHub Free supports branch protection for public repositories. [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)
 

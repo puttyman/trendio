@@ -1,0 +1,75 @@
+name: Source checks
+
+# Calls the real sites with Trendio's own code, to find changes on their side that need a patch.
+# This is separate from CI, so a site being down never blocks a merge.
+on:
+  schedule:
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/source-checks.yml'
+      - 'justwatch*.go'
+      - 'live_test.go'
+      - 'preferences.go'
+      - 'source.go'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-checks-${{ github.ref }}
+
+jobs:
+  check:
+    name: ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each source runs the test named TestLive<source>.
+        source: [JustWatch]
+    env:
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Check the live source
+        run: |
+          check() {
+            go test -tags live -count=1 -v -run "^TestLive${SOURCE}\$" . 2>&1 | tee "$RUNNER_TEMP/report.txt"
+            # Go passes when no test matches, so require this one to have run.
+            grep -q "^--- PASS: TestLive${SOURCE} " "$RUNNER_TEMP/report.txt"
+          }
+          check && exit 0
+          echo "Trying once more in two minutes, in case the site was briefly unavailable."
+          sleep 120
+          check
+      - name: Open or close the issue for this source
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Source check failing: $SOURCE"
+          issue="$(gh issue list --state open --limit 100 --json number,title,author |
+            jq -r --arg title "$title" 'map(select(.title == $title and .author.is_bot))[0].number // empty')"
+          if [ "$OUTCOME" = failure ] && [ -z "$issue" ]; then
+            {
+              printf 'The daily check of %s failed twice. It may have changed, or be blocking GitHub.\n\n%s\n\n' "$SOURCE" "$RUN_URL"
+              # Indented text is shown as code.
+              grep -E '_test\.go:|^ *--- FAIL|^FAIL|panic:' "$RUNNER_TEMP/report.txt" | head -60 | cut -c1-300 | sed 's/^/    /' || true
+            } > "$RUNNER_TEMP/issue.md"
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+          elif [ "$OUTCOME" = success ] && [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The check passes again: $RUN_URL"
+          fi

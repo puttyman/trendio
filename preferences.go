@@ -94,6 +94,8 @@ var rankings = []choice{{"trending", "Trending"}, {"popular", "Popular"}}
 
 type provider struct {
 	key, name string
+	// Nil means every country except those in missingServices. An empty list retires the service, but
+	// keeps its key valid in profiles that already use it.
 	countries []string
 	offers    offerType
 }
@@ -125,7 +127,28 @@ var providers = []provider{
 	{"plex", "Plex", nil, streaming},
 	{"itunes", "Apple TV Store", nil, rental},
 	{"amazon", "Amazon Video Store", nil, rental},
-	{"google", "Google Play Movies", nil, rental},
+	{"google", "Google Play Movies", []string{}, rental},
+}
+
+// JustWatch has no titles for these services in these countries. TestLiveJustWatch checks the rest.
+var missingServices = map[string][]string{
+	"disney":    {"IN"},
+	"apple":     {"TR"},
+	"max":       {"CA", "EG", "IN"},
+	"paramount": {"EG", "IN", "PL", "ES", "TR"},
+	"plex":      {"EG", "TR"},
+	"amazon":    {"EG"},
+}
+
+func (p provider) servedIn(country country) bool {
+	if p.countries != nil {
+		return slices.Contains(p.countries, country.code)
+	}
+	return !slices.Contains(missingServices[p.key], country.code)
+}
+
+func (p provider) retired() bool {
+	return p.countries != nil && len(p.countries) == 0
 }
 
 // Preferences are carried in the manifest URL and contain only public option keys.
@@ -194,14 +217,19 @@ func (p *preferences) normalize() error {
 			return errors.New("Choose Trending or Popular from the list.")
 		}
 	}
+	for _, values := range []*[]string{&p.Countries, &p.Types, &p.Genres, &p.Providers, &p.Rankings} {
+		slices.Sort(*values)
+		*values = slices.Compact(*values)
+	}
+	return nil
+}
+
+// checkServices applies only to new choices. A saved profile must still open if its services are later retired.
+func (p preferences) checkServices() error {
 	if p.ProviderMode == "separate" && !slices.ContainsFunc(countries, func(country country) bool {
 		return slices.Contains(p.Countries, country.slug) && len(p.providerOptions(country, true)) > 0
 	}) {
 		return errors.New("Choose a service that matches your countries and availability.")
-	}
-	for _, values := range []*[]string{&p.Countries, &p.Types, &p.Genres, &p.Providers, &p.Rankings} {
-		slices.Sort(*values)
-		*values = slices.Compact(*values)
 	}
 	return nil
 }
@@ -254,8 +282,7 @@ func (p preferences) providerOptions(country country, configured bool) []provide
 	}
 	var options []provider
 	for _, service := range providers {
-		if (service.countries == nil || slices.Contains(service.countries, country.code)) &&
-			service.offers&offers != 0 && p.providerAllowed(slices.Contains(p.Providers, service.key)) {
+		if service.servedIn(country) && service.offers&offers != 0 && p.providerAllowed(slices.Contains(p.Providers, service.key)) {
 			options = append(options, service)
 		}
 	}

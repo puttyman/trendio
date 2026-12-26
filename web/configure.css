@@ -230,7 +230,6 @@ h1 {
 [data-service="hotstar"] { --brand: #8a2f9e; }
 [data-service="mubi"] { --brand: #35508f; }
 [data-service="plex"] { --brand: #8f6200; }
-[data-service="google"] { --brand: #3a7340; }
 [data-service="amazon"] { --brand: #46637a; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 1.5rem 2.25rem; }
