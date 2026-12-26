@@ -24,7 +24,7 @@ jobs:
   check:
     name: ${{ matrix.source }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: write
@@ -48,8 +48,13 @@ jobs:
             grep -q "^--- PASS: TestLive${SOURCE} " "$RUNNER_TEMP/report.txt"
           }
           check && exit 0
-          echo "Trying once more in two minutes, in case the site was briefly unavailable."
-          sleep 120
+          if grep -q 'source access paused' "$RUNNER_TEMP/report.txt"; then
+            echo "The site blocked this run. Trying once more after Trendio's 15-minute pause."
+            sleep 960
+          else
+            echo "Trying once more in two minutes, in case the site was briefly unavailable."
+            sleep 120
+          fi
           check
       - name: Open or close the issue for this source
         if: always() && github.event_name == 'schedule'

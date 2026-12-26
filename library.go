@@ -17,8 +17,8 @@ const (
 	unusedAfter     = 14 * 24 * time.Hour // Charts nobody requests for this long are deleted.
 	touchEvery      = time.Hour           // Avoids a database write for every request.
 	maxChartPages   = 5
-	maxQueuedCharts = 50 // For each saved profile. Its other charts load when first requested.
-	refreshPause    = 2 * time.Second
+	maxQueuedCharts = 50              // For each saved profile. Its other charts load when first requested.
+	refreshPause    = 4 * time.Second // JustWatch has blocked a client that waited 1.5 seconds.
 	maxRetryDelay   = time.Hour
 )
 
